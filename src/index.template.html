@@ -99,9 +99,9 @@ section { scroll-margin-top: 96px; }
    into: the water behind it, refracted through the bevel, dispersed and frosted. It sits inside the panel, so it
    scrolls with it exactly. The panel's own fill and inner glow step aside. */
 .glass-gl { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border-radius: inherit; z-index: -2; pointer-events: none; background: rgba(255,255,255,.72); }
-.gl-glass .has-gl { background: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+.gl-glass .has-gl.gl-on { background: transparent !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
   box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 24px 44px -26px rgba(0,0,0,.32); }
-.gl-glass .has-gl > .sheen { display: none; }
+.gl-glass .has-gl.gl-on > .sheen { display: none; }
 /* the page light: a soft highlight moved with transforms only (on its own layer only while its panel is near the screen) */
 .has-sheen { overflow: hidden; }
 .sheen {
@@ -1464,8 +1464,9 @@ function initFluid() {
       const lens = present && hooks.lensView ? hooks.lensView() : null;
       if (lens) { fluid.render(time, lens.view); show(lens.target); }
       if (present && hooks.glassViews) for (const g of hooks.glassViews()) {
-        if (g.fixed && gpuFrames % 3) continue;
+        if (g.fixed && g.on && gpuFrames % 3) continue;
         fluid.renderGlass(g.view, g); show(g.target);
+        if (!g.on) { g.on = true; g.el.classList.add("gl-on"); }   // from now on the drawn glass replaces the CSS frost
       }
       fluid.render(time);
       show();
@@ -2179,7 +2180,7 @@ function initLens(fluid) {
       if (pageT !== last.page) { pageLayer.style.transform = pageT; last.page = pageT; }
       const fixedT = `translate3d(${(c - pos.x * M).toFixed(2)}px, ${(c - pos.y * M).toFixed(2)}px, 0) scale(${M.toFixed(4)})`;
       if (fixedT !== last.fixed) { fixedLayer.style.transform = fixedT; last.fixed = fixedT; }
-      if (mirror) { mirror.placeStickies(Frame.scrollY); mirror.cull(Frame.scrollY + pos.y, B); }
+      if (mirror) { mirror.placeStickies(Frame.scrollY); mirror.cull(Frame.scrollY + pos.y, B + Frame.vh * 0.75); }   // painted before it reaches the drop
 
       // shadow: a soft ellipse cast away from the light, stretched with the drop's main mode
       const st = shape.stretch;
@@ -2216,7 +2217,7 @@ function initGlass(fluid) {
     const text = !el.matches(".marquee, .nav-inner, .dock-inner");
     const p = {
       el, fixed, target: canvas.getContext("bitmaprenderer"),
-      vis: visibility(el, "0px"), view: { ox: 0, oy: 0, sx: 1, sy: 1 },
+      vis: visibility(el, "50% 0px"), on: false, view: { ox: 0, oy: 0, sx: 1, sy: 1 },
       w: 0, h: 0, radius: 0, bevel: narrow ? 22 : 30, frost: text ? 0.6 : 0.5, lx: 0, ly: 0, screen: null,
     };
     new ResizeObserver(() => {
@@ -2241,7 +2242,7 @@ function initGlass(fluid) {
       p.view.sy = p.h / Frame.vh; p.view.oy = 1 - (top + p.h) / Frame.vh;
       p.lx = Light.x - left; p.ly = Light.y - top;
       list.push(p);
-      if (list.length === 5) break;
+      if (list.length === 7) break;
     }
     return list;
   };
@@ -2258,7 +2259,7 @@ function initLight() {
     light.className = "rim-light"; shade.className = "rim-shade";
     rim.append(light, shade);
     el.append(rim);
-    const p = { el, sheen, light, shade, fixed, vis: fixed ? { visible: true } : visibility(el), last: "", view: null, w: 0, h: 0, layered: false };
+    const p = { el, sheen, light, shade, fixed, vis: fixed ? { visible: true } : visibility(el), near: fixed ? { visible: true } : visibility(el, "100% 0px"), last: "", view: null, w: 0, h: 0, layered: false };
     // fixed bars: their place on screen only changes with layout, so measure them then
     new ResizeObserver(() => {
       const r = el.getBoundingClientRect();
@@ -2276,9 +2277,10 @@ function initLight() {
       const ly = FINE_POINTER && Pointer.active ? Pointer.y : Frame.vh * (-0.25 + Motion.y * 0.9);
       Light.x = lx; Light.y = ly;
       for (const p of panels) {
-        // the moving spots get their own layers only while the panel is near the screen
-        if (p.vis.visible !== p.layered) {
-          p.layered = p.vis.visible;
+        // the moving spots get their own layers only while the panel is within a screen of the viewport, so a new
+        // layer is painted well before it shows (Android paints new layers a frame or two late)
+        if (p.near.visible !== p.layered) {
+          p.layered = p.near.visible;
           const wc = p.layered ? "transform" : "";
           if (p.sheen) p.sheen.style.willChange = wc;
           p.light.style.willChange = p.shade.style.willChange = wc;
@@ -2343,7 +2345,7 @@ function initBodies() {
   function addBody(el, kind) {
     const cfg = KINDS[kind];
     const b = {
-      el, cfg, vis: visibility(el), layered: false, last: "", pressing: false, pu: 0, pv: 0, hx: 0, hy: 0,
+      el, cfg, vis: visibility(el), near: visibility(el, "100% 0px"), layered: false, last: "", pressing: false, pu: 0, pv: 0, hx: 0, hy: 0,
       x: new Spring(0, cfg.k, cfg.c), y: new Spring(0, cfg.k, cfg.c),
       rx: new Spring(0, 90, 14), ry: new Spring(0, 90, 14), d: new Spring(0, 260, 20),
     };
@@ -2378,8 +2380,8 @@ function initBodies() {
       const a = Math.abs(raw) < 600 ? 0 : raw;  // steady scrolling reads below this; a real flick is 5000+
       const mx = Motion.live ? Motion.x : 0, my = Motion.live ? Motion.y : 0;
       for (const b of bodies) {
-        // a layer only while it is near the screen (it moves with every scroll then)
-        if (b.vis.visible !== b.layered) { b.layered = b.vis.visible; b.el.style.willChange = b.layered ? "transform" : ""; }
+        // a layer from a screen before it shows until a screen after (it moves with every scroll then)
+        if (b.near.visible !== b.layered) { b.layered = b.near.visible; b.el.style.willChange = b.layered ? "transform" : ""; }
         if (!b.vis.visible) continue;
         const { cfg } = b;
         b.y.target = a * cfg.lag + my * cfg.sway;

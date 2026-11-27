@@ -150,6 +150,10 @@ Loading screen (two drops slide together and become one, the drop flies into the
   60 ms one. Phones deliver the scroll position every other 120 Hz frame; per-frame smoothing turned that into ±10 000 px/s² of false
   acceleration (everything riding on `Frame.scrollAccel` twitched). Never smooth with a fixed per-frame factor: use `1 - exp(-dt / τ)`.
   `initBodies` ignores |a| < 600 px/s² (steady scrolling); real flicks are 5 000+.
+- **No flashing on Android** (it paints new layers a frame or two late, desktop doesn’t): GL glass is drawn for panels within half a
+  screen (`visibility(el, "50% 0px")`, up to 7 per frame), and a panel keeps its CSS frost until its own first drawn frame (`.has-gl.gl-on`);
+  layers that come and go (light spots, `initBodies` plates) are made a screen ahead and dropped a screen behind (`"100% 0px"`); the drop’s
+  page copy is shown three quarters of a screen around the drop (`mirror.cull`).
 - Only write a style when the value changed (see the `last` caches in the modules).
 - Layers only while needed: the sheen and rim-light spots get `will-change: transform` only while their panel is near the screen
   (`initLight` toggles it; their moves are 2-D `translate`, since a 3-D transform alone forces a layer); the hero letters are layers only while
