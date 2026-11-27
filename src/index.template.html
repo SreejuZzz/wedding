@@ -2318,9 +2318,9 @@ function initBodies() {
   if (REDUCED) return;
   const ACC = 8000;                         // px/s²: a hard flick; anything stronger is clipped
   const KINDS = {
-    plate: { lag: 0.0008, sway: 2.5, k: 121, c: 11, press: true, tilt: true },
-    light: { lag: 0.0012, sway: 3.5, k: 100, c: 10, press: false, tilt: false },
-    tile:  { lag: 0, sway: 0, k: 160, c: 12, press: true, tilt: false },   // rides with its panel; only gives under a press
+    plate: { lag: 0.0008, sway: 2.5, k: 121, c: 11, press: true, tilt: true, identity: "perspective(1600px) translate3d(0px, 0px, 0) rotateX(0deg) rotateY(0deg) scale(1)" },
+    light: { lag: 0.0012, sway: 3.5, k: 100, c: 10, press: false, tilt: false, identity: "translate3d(0px, 0px, 0) scale(1)" },
+    tile:  { lag: 0, sway: 0, k: 160, c: 12, press: true, tilt: false, identity: "translate3d(0px, 0px, 0) scale(1)" },   // rides with its panel; only gives under a press
   };
   const PRESS_TILT = 1.2;                   // degrees at the edge of a panel
   const PRESS_DEPTH = 1.2;                  // percent the plate sinks under a press
@@ -2381,7 +2381,14 @@ function initBodies() {
       const mx = Motion.live ? Motion.x : 0, my = Motion.live ? Motion.y : 0;
       for (const b of bodies) {
         // a layer from a screen before it shows until a screen after (it moves with every scroll then)
-        if (b.near.visible !== b.layered) { b.layered = b.near.visible; b.el.style.willChange = b.layered ? "transform" : ""; }
+        if (b.near.visible !== b.layered) {
+          b.layered = b.near.visible;
+          b.el.style.willChange = b.layered ? "transform" : "";
+          // the 3-D context is set up (or dropped) a screen away, never on screen; far away the plate is simply at rest
+          if (!b.layered) for (const sp of b.springs) { sp.target = 0; sp.snap(); }
+          const t = b.layered ? b.cfg.identity : "";
+          if ((!b.layered || b.springs.every((sp) => sp.settled)) && t !== b.last) { b.el.style.transform = t; b.last = t; }
+        }
         if (!b.vis.visible) continue;
         const { cfg } = b;
         b.y.target = a * cfg.lag + my * cfg.sway;
@@ -2392,7 +2399,7 @@ function initBodies() {
         let still = true;
         for (const sp of b.springs) { if (sp.settled) sp.snap(); else { sp.step(dt); still = false; } }
         const rest = still && b.springs.every((sp) => Math.abs(sp.value) < 0.05);
-        let t = "";
+        let t = b.layered ? cfg.identity : "";
         if (!rest) {
           const move = `translate3d(${b.x.value.toFixed(1)}px, ${b.y.value.toFixed(1)}px, 0)`;
           const sink = `scale(${(1 - b.d.value / 100).toFixed(3)})`;
@@ -2735,12 +2742,15 @@ function initDuo() {
   const springs = { g: new Spring(0, 60, 14), b: new Spring(0, 46, 12.5), t: new Spring(0, 80, 17), bar: new Spring(0, 220, 30) };
   const keys = Object.keys(springs);
   const q = at(0);
-  let jumped = false;
+  let jumped = false, reached = 0;
   Ticker.add({
     write(dt) {
       const r = Geometry.get(track);
       if (!r) return;
-      const p = span(Frame.scrollY - r.top, 0, r.height - Frame.vh);
+      // once they have come together they stay together: the story only moves forward, so scrolling back up
+      // through the section (or arriving from the menu below it) shows them merged
+      reached = Math.max(reached, span(Frame.scrollY - r.top, 0, r.height - Frame.vh));
+      const p = reached;
       // far off-screen (e.g. a jump from the menu) there is nothing to see, so the springs just follow
       const offstage = Frame.scrollY + Frame.vh < r.top - 200 || Frame.scrollY > r.top + r.height + 200;
       let moving = false;

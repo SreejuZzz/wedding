@@ -93,7 +93,9 @@ To test with an installed Chrome instead: `CHROME_PATH=/usr/bin/google-chrome np
     on lift or when scrolling starts); the page acceleration −m·a makes them lag ≤ ~6 px behind a flick (dead zone 300 px/s²); phone
     tilt slides them ≤ 2.5 px downhill. `.programme-intro, .table-head` are lighter (lag more); countdown tiles and `.btn` (via the
     `scale` property, so it composes with the magnetic pull) only give under a press. Desktop `.tilt-panel` hover lean lives here too.
-    Layers only while visible; transforms cleared at rest; the lens copy never gets its own layers.
+    A plate has its layer from a screen before it shows to a screen after, and keeps an identity transform at rest while it does (so its
+    3-D context never changes on screen: that rebuild flashed the orb inside the finale panel on Android); far away it is cleared and at
+    rest. The lens copy never gets its own layers.
   - Phone venue (`initQrLift`, ≤ 760 px wide or ≤ 500 px tall): the QR card is a compact row; tapping it lifts a copy of the QR
     (`#qr-lift`, outside `main` so it can sit above everything but the loader) to the centre on a spring over a veil; a tap or Escape
     puts it back. Desktop: the card is still a link to the map.
@@ -109,7 +111,8 @@ To test with an installed Chrome instead: `CHROME_PATH=/usr/bin/google-chrome np
 Loading screen (two drops slide together and become one, the drop flies into the hero photo and the paper opens from it) → floating glass nav (+ bottom dock on phones) → hero (names, liquid orb photo, facts bar)
 → velocity marquee → invitation + countdown + Add to calendar → "Him / Her / Us" pinned 3D scroll story ("Him" and "Her" ride above
   the groom and bride cards; they glide together, grow and dissolve completely into the "together" card, which carries "Us";
-  all three use the same glass card frame)
+  all three use the same glass card frame). The merge is one-way: progress is the furthest point reached (`reached` in `initDuo`), so
+  scrolling back up, or arriving from the menu below, shows them merged.
 → programme (the day as one rail: times on nodes spaced by duration, a black bead rides it with the reading line and inks it;
   on 10 Jan 2027 between 10:00 and 15:00 IST it follows the clock instead) → "A table of prints" (Matter.js) → venue (name, map button, tilting QR card) → finale with "Shower your blessings" → footer.
 
