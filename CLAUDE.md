@@ -102,7 +102,9 @@ To test with an installed Chrome instead: `CHROME_PATH=/usr/bin/google-chrome np
   - Photo table: Matter.js rigid bodies seen from above (no gravity, table friction, collisions, throwing).
   - Petal shower: each petal is a falling plate (Andersen–Pesavento–Wang 2005 quasi-steady model: angle-of-attack drag, circulation lift,
     broadside torque, rotational damping), which flutters and tumbles by itself; drawn as a disc projected from its 3-D plane. The button blows
-    a decaying air gust that carries them up; the moving drop makes wind (jasmine, kanakambaram, rose).
+    a decaying air gust that carries them up; the moving drop makes wind (jasmine, kanakambaram, rose). The petal canvas is drawn
+    once at load (under the loader), so it is a layer from the start and the first shower adds none on screen (that flashed on
+    Android); it is sized to the large viewport (`100lvh`) and only reallocated when that size changes, never for the address bar.
   - No CSS keyframe animations or eased transitions for motion; CSS transitions remain only for hover colour changes.
 - Respect `prefers-reduced-motion` everywhere (static fallbacks already exist for each module).
 
@@ -112,7 +114,10 @@ Loading screen (two drops slide together and become one, the drop flies into the
 → velocity marquee → invitation + countdown + Add to calendar → "Him / Her / Us" pinned 3D scroll story ("Him" and "Her" ride above
   the groom and bride cards; they glide together, grow and dissolve completely into the "together" card, which carries "Us";
   all three use the same glass card frame). The merge is one-way: progress is the furthest point reached (`reached` in `initDuo`), so
-  scrolling back up, or arriving from the menu below, shows them merged.
+  scrolling back up, or arriving from the menu below, shows them merged; past 90 % the story completes itself. Once merged and the
+  page has been still for 0.3 s (no finger down), the 300vh track collapses to one screen (`.is-merged`) and the scroll position
+  moves by exactly the height removed above the viewport (nothing on screen moves; `Frame.scrollY` is set so nothing feels it as a
+  scroll), so scrolling back up passes the couple without any pinned stretch.
 → programme (the day as one rail: times on nodes spaced by duration, a black bead rides it with the reading line and inks it;
   on 10 Jan 2027 between 10:00 and 15:00 IST it follows the clock instead) → "A table of prints" (Matter.js) → venue (name, map button, tilting QR card) → finale with "Shower your blessings" → footer.
 

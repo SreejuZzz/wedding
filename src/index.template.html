@@ -297,7 +297,7 @@ button.hero-hint { border: 0; background: none; padding: 8px 0; cursor: pointer;
 .duo-together { z-index: 2; opacity: 0; }
 .duo-progress { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); width: 140px; height: 4px; border-radius: 4px; background: rgba(0,0,0,.12); overflow: hidden; }
 .duo-progress i { position: absolute; inset: 0; background: var(--black); transform-origin: left; transform: scaleX(0); }
-.is-static .duo-track { height: auto; }
+.is-static .duo-track, .is-merged .duo-track { height: auto; }
 .is-static .duo-stage { position: relative; height: auto; min-height: 100vh; }
 @media (max-width: 760px) {
   .duo-portrait { width: 38vw; width: min(38vw, 34svh); padding: 6px; border-radius: 18px; }
@@ -412,7 +412,8 @@ button.hero-hint { border: 0; background: none; padding: 8px 0; cursor: pointer;
 .finale-line { font: 400 clamp(46px, 5.6vw, 86px)/1 var(--serif); letter-spacing: -0.015em; }
 .finale-line em { color: var(--black); }
 .signature { font: italic 400 clamp(28px, 2.6vw, 36px) var(--serif); color: var(--black); }
-#petal-canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 90; }
+/* sized to the largest viewport, so the phone's address bar coming and going never reallocates it */
+#petal-canvas { position: fixed; top: 0; left: 0; right: 0; height: 100vh; height: 100lvh; pointer-events: none; z-index: 90; }
 @media (max-width: 900px) { .finale-panel { grid-template-columns: 1fr; } }
 
 footer { padding-block: 24px 40px; }
@@ -793,6 +794,7 @@ const Geometry = (() => {
     track(el) { if (el && !rects.has(el)) { rects.set(el, null); schedule(); } return el; },
     get(el) { return rects.get(el) || null; },
     onMeasure(fn) { listeners.push(fn); },
+    measure,
     schedule,
   };
 })();
@@ -2694,8 +2696,8 @@ function initDuo() {
   const groom = $("duo-groom"), bride = $("duo-bride"), together = $("duo-together");
   const bar = $("duo-progress");
   let pw = groom.offsetWidth;
-  new ResizeObserver(() => { pw = groom.offsetWidth; last = -1; }).observe(groom);
-  let last = -1;
+  let last = -1, merged = false;
+  new ResizeObserver(() => { pw = groom.offsetWidth; last = -1; if (merged) render(at(1)); }).observe(groom);
 
   // q = progress per element: { g: groom, b: bride, t: together, bar }
   // Story: the two portraits start apart, turned toward each other in 3D. As you scroll they glide to the
@@ -2742,14 +2744,38 @@ function initDuo() {
   const springs = { g: new Spring(0, 60, 14), b: new Spring(0, 46, 12.5), t: new Spring(0, 80, 17), bar: new Spring(0, 220, 30) };
   const keys = Object.keys(springs);
   const q = at(0);
-  let jumped = false, reached = 0;
-  Ticker.add({
+  let jumped = false, reached = 0, settled = false, still = 0;
+  const section = $("couple"), stage = track.firstElementChild;
+
+  // Once merged, the long pinned track has nothing left to show: it shrinks to one screen, so scrolling back up
+  // passes the couple like any other section. That happens while the page is at rest, and the scroll position
+  // moves by exactly the height removed above the viewport, so nothing on screen moves.
+  function collapse() {
+    const y0 = window.scrollY, r = track.getBoundingClientRect();
+    const top = r.top + y0, removed = r.height - stage.offsetHeight;
+    merged = true;
+    section.classList.add("is-merged");
+    render(at(1));
+    window.scrollTo({ top: y0 - clamp(y0 - top, 0, removed), behavior: "instant" });
+    Frame.scrollY = window.scrollY;           // the jump is not a scroll: nothing riding on the page should feel it
+    Geometry.measure();
+    job.done = true;
+  }
+
+  const job = Ticker.add({
+    read(dt) {
+      // at rest: merged, every spring settled, the page still for a moment and no finger on it
+      const resting = reached === 1 && settled && Math.abs(Frame.scrollSpeed) < 2 && !(Pointer.active && Pointer.type === "touch");
+      still = resting ? still + dt : 0;
+      if (still > 0.3) collapse();
+    },
     write(dt) {
       const r = Geometry.get(track);
-      if (!r) return;
+      if (!r || merged) return;
       // once they have come together they stay together: the story only moves forward, so scrolling back up
       // through the section (or arriving from the menu below it) shows them merged
       reached = Math.max(reached, span(Frame.scrollY - r.top, 0, r.height - Frame.vh));
+      if (reached > 0.9) reached = 1;          // the last tenth only fills the progress bar: once that far, the story completes itself
       const p = reached;
       // far off-screen (e.g. a jump from the menu) there is nothing to see, so the springs just follow
       const offstage = Frame.scrollY + Frame.vh < r.top - 200 || Frame.scrollY > r.top + r.height + 200;
@@ -2761,6 +2787,7 @@ function initDuo() {
         if (!sp.settled) moving = true;
         q[k] = sp.value;
       }
+      settled = !moving;
       const key = Math.round(p * 2000) / 2000;
       if (!moving && key === last && jumped) return;
       jumped = true;
@@ -3164,8 +3191,14 @@ function initPetals() {
   const pickKind = () => { let r = Math.random() * totalWeight; return KINDS.find((k) => (r -= k.weight) < 0) || KINDS[0]; };
   const resize = () => {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    w = window.innerWidth; h = window.innerHeight;
+    const cw = canvas.clientWidth, ch = canvas.clientHeight;
+    if (cw === w && ch === h && canvas.width === Math.round(cw * dpr)) return;
+    w = cw; h = ch;
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+    // a canvas becomes its own screen-sized layer on its first draw; do that now, under the loader, so the
+    // first shower doesn't add one on screen (Android shows a new layer a frame or two late, which flashes)
+    ctx.fillRect(0, 0, 1, 1);
+    ctx.clearRect(0, 0, 1, 1);
   };
   resize();
   window.addEventListener("resize", resize);
