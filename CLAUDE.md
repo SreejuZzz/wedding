@@ -143,6 +143,13 @@ Loading screen (two drops slide together and become one, the drop flies into the
 - The water simulates at 112×(aspect) / dye 512 and draws at 0.6× of CSS pixels (0.5× on phones); it degrades further by itself if
   frames stay slow after the loader.
 - Springs integrate in fixed 1/240 s sub-steps (`SPRING_STEP`), so motion doesn't jitter when frame times vary.
+- **120 Hz screens** (the couple’s phones and most new Android/iPhone Pro): the frame budget is 8 ms. All GPU work (water step,
+  water draw, glass panels, the drop’s magnified water) runs at most every 10.5 ms (`GPU_MIN_INTERVAL` in `initFluid`): every frame at
+  60/90 Hz, every other frame at 120 Hz; DOM motion stays at full rate. The fixed nav/dock glass refreshes every third GPU frame.
+- **Scroll estimates are filtered in time, not per frame** (`Ticker`): speed through two 35 ms low-pass stages, acceleration through a
+  60 ms one. Phones deliver the scroll position every other 120 Hz frame; per-frame smoothing turned that into ±10 000 px/s² of false
+  acceleration (everything riding on `Frame.scrollAccel` twitched). Never smooth with a fixed per-frame factor: use `1 - exp(-dt / τ)`.
+  `initBodies` ignores |a| < 600 px/s² (steady scrolling); real flicks are 5 000+.
 - Only write a style when the value changed (see the `last` caches in the modules).
 - Layers only while needed: the sheen and rim-light spots get `will-change: transform` only while their panel is near the screen
   (`initLight` toggles it; their moves are 2-D `translate`, since a 3-D transform alone forces a layer); the hero letters are layers only while

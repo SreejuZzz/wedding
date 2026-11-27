@@ -730,15 +730,20 @@ const Frame = { now: 0, dt: 1 / 60, scrollX: 0, scrollY: 0, scrollVelocity: 0, s
 const Page = { ready: false, shown: false };
 const Ticker = (() => {
   const jobs = [], active = [];
-  let raf = 0, last = 0, running = false;
+  let raf = 0, last = 0, running = false, rawSpeed = 0;
   function loop(now) {
     const dt = Math.min(0.05, (now - last) / 1000 || 1 / 60);
     last = now;
     const y = window.scrollY;
-    Frame.scrollVelocity = lerp(Frame.scrollVelocity, (y - Frame.scrollY) / Math.max(dt * 60, 0.5), 0.25);
-    const speed = lerp(Frame.scrollSpeed, (y - Frame.scrollY) / dt, 0.3);
-    Frame.scrollAccel = lerp(Frame.scrollAccel, (speed - Frame.scrollSpeed) / dt, 0.3);
+    // Low-pass filters with fixed time constants, independent of the frame rate. Phones often deliver the scroll
+    // position every other 120 Hz frame; the speed goes through two stages and the acceleration through one more,
+    // so that stepping reads as the steady scroll it is, while a real flick (100 ms and up) still comes through.
+    const k = 1 - Math.exp(-dt / 0.035);
+    rawSpeed = lerp(rawSpeed, (y - Frame.scrollY) / dt, k);
+    const speed = lerp(Frame.scrollSpeed, rawSpeed, k);
+    Frame.scrollAccel = lerp(Frame.scrollAccel, (speed - Frame.scrollSpeed) / dt, 1 - Math.exp(-dt / 0.06));
     Frame.scrollSpeed = speed;
+    Frame.scrollVelocity = speed / 60;
     Frame.scrollY = y; Frame.scrollX = window.scrollX; Frame.now = now; Frame.dt = dt;
     for (let i = jobs.length - 1; i >= 0; i--) if (jobs[i].done) jobs.splice(i, 1);
     active.length = 0;
@@ -747,7 +752,7 @@ const Ticker = (() => {
     for (const job of active) if (job.write) job.write(dt, now);
     raf = requestAnimationFrame(loop);
   }
-  function start() { if (running || document.hidden) return; running = true; last = performance.now(); Frame.scrollY = window.scrollY; Frame.scrollSpeed = 0; Frame.scrollAccel = 0; raf = requestAnimationFrame(loop); }
+  function start() { if (running || document.hidden) return; running = true; last = performance.now(); Frame.scrollY = window.scrollY; Frame.scrollSpeed = rawSpeed = 0; Frame.scrollAccel = 0; raf = requestAnimationFrame(loop); }
   function stop() { running = false; cancelAnimationFrame(raf); }
   document.addEventListener("visibilitychange", () => (document.hidden ? stop() : start()));
   window.addEventListener("resize", () => { Frame.vw = window.innerWidth; Frame.vh = window.innerHeight; });
@@ -793,9 +798,9 @@ const Geometry = (() => {
 })();
 
 /** Pointer state shared by every module (viewport coordinates). */
-const Pointer = { x: -9999, y: -9999, active: false, moved: false, type: "mouse" };
+const Pointer = { x: -9999, y: -9999, active: false, type: "mouse" };
 window.addEventListener("pointermove", (e) => {
-  Pointer.x = e.clientX; Pointer.y = e.clientY; Pointer.active = true; Pointer.moved = true; Pointer.type = e.pointerType;
+  Pointer.x = e.clientX; Pointer.y = e.clientY; Pointer.active = true; Pointer.type = e.pointerType;
 }, { passive: true });
 document.documentElement.addEventListener("pointerleave", () => { Pointer.active = false; });
 // Touch: the browser cancels pointer events once it starts scrolling, so follow the finger with touch events
@@ -805,7 +810,7 @@ if (!FINE_POINTER) {
     const t = e.touches[0];
     if (!t) return;
     if (!Pointer.active || Pointer.type !== "touch") { Pointer.jump = true; }
-    Pointer.x = t.clientX; Pointer.y = t.clientY; Pointer.active = true; Pointer.moved = true; Pointer.type = "touch";
+    Pointer.x = t.clientX; Pointer.y = t.clientY; Pointer.active = true; Pointer.type = "touch";
   };
   window.addEventListener("touchstart", follow, { passive: true });
   window.addEventListener("touchmove", follow, { passive: true });
@@ -1382,6 +1387,10 @@ function initFluid() {
   const rand = seeded(2027);
   const hooks = {};
   let ambientTimer = 0, time = 0, slowFrames = 0, degraded = false, inkPhase = 0, clicks = 0;
+  // On 120 Hz screens the GPU work runs every other frame (60 Hz): soft watercolour gains nothing from more,
+  // and doing it every frame was what broke the 8 ms budget. 60 and 90 Hz screens draw every frame.
+  const GPU_MIN_INTERVAL = 0.0105;
+  let gpuDt = 0, gpuFrames = 0;
   void surface;
   const last = { x: 0.5, y: 0.5 };
   let burst = null;
@@ -1408,7 +1417,11 @@ function initFluid() {
   window.addEventListener("resize", () => fluid.resize());
 
   Ticker.add({
-    write(dt) {
+    write(frameDt) {
+      gpuDt += frameDt;
+      if (gpuDt < GPU_MIN_INTERVAL) return;
+      const dt = Math.min(gpuDt, 0.05);
+      gpuDt = 0; gpuFrames++;
       time += dt;
       if (!degraded && Page.shown) {
         slowFrames = dt > 0.034 ? slowFrames + 1 : Math.max(0, slowFrames - 1);
@@ -1420,7 +1433,7 @@ function initFluid() {
 
       fluid.setGravity(Motion.live ? Motion.x * 2600 : 0, Motion.live ? -Motion.y * 2600 : 0);
       if (Pointer.jump) { Pointer.jump = false; last.x = Pointer.x / Frame.vw; last.y = 1 - Pointer.y / Frame.vh; }
-      if (Pointer.moved && Pointer.active) {
+      if (Pointer.active) {
         const x = Pointer.x / Frame.vw, y = 1 - Pointer.y / Frame.vh;
         const aspect = fluid.aspect;
         let dx = x - last.x, dy = y - last.y;
@@ -1450,13 +1463,14 @@ function initFluid() {
       fluid.step(dt);
       const lens = present && hooks.lensView ? hooks.lensView() : null;
       if (lens) { fluid.render(time, lens.view); show(lens.target); }
-      if (present && hooks.glassViews) for (const g of hooks.glassViews()) { fluid.renderGlass(g.view, g); show(g.target); }
+      if (present && hooks.glassViews) for (const g of hooks.glassViews()) {
+        if (g.fixed && gpuFrames % 3) continue;
+        fluid.renderGlass(g.view, g); show(g.target);
+      }
       fluid.render(time);
       show();
     },
   });
-  // pointer "moved" is consumed once per frame, after every job has seen it
-  Ticker.add({ write() { Pointer.moved = false; } });
   return { ready: Promise.resolve(true), hooks, canvas, canDrawLens: Boolean(present), canDrawGlass: Boolean(present) };
 }
 
@@ -2361,7 +2375,7 @@ function initBodies() {
   Ticker.add({
     write(dt) {
       const raw = clamp(Frame.scrollAccel, -ACC, ACC);
-      const a = Math.abs(raw) < 300 ? 0 : raw;  // below this the lag would be under a quarter of a pixel
+      const a = Math.abs(raw) < 600 ? 0 : raw;  // steady scrolling reads below this; a real flick is 5000+
       const mx = Motion.live ? Motion.x : 0, my = Motion.live ? Motion.y : 0;
       for (const b of bodies) {
         // a layer only while it is near the screen (it moves with every scroll then)
@@ -3182,7 +3196,8 @@ function initPetals() {
     active: () => petals.length > 0 || wasDrawing,
     write(dt) {
       if (FINE_POINTER && Pointer.active) {
-        if (pointer.seen) { pointer.vx = lerp(pointer.vx, (Pointer.x - pointer.x) / dt, 0.5); pointer.vy = lerp(pointer.vy, (Pointer.y - pointer.y) / dt, 0.5); }
+        // the hand's velocity, smoothed over ~25 ms whatever the frame rate
+        if (pointer.seen) { const k = 1 - Math.exp(-dt / 0.025); pointer.vx = lerp(pointer.vx, (Pointer.x - pointer.x) / dt, k); pointer.vy = lerp(pointer.vy, (Pointer.y - pointer.y) / dt, k); }
         pointer.x = Pointer.x; pointer.y = Pointer.y; pointer.seen = true;
       } else pointer.seen = false;
       for (let i = gusts.length - 1; i >= 0; i--) { gusts[i].age += dt; if (gusts[i].age > 2.5) gusts.splice(i, 1); }
