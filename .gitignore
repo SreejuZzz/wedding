@@ -1,2 +1,6 @@
 node_modules/
+dist/
 screenshots/
+target/
+web/generated/
+test-results/
