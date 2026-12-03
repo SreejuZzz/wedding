@@ -12,7 +12,7 @@ const OMEGA_REF: f32 = TAU * 3.2;
 const ZETA: f32 = 0.11;
 /// Deformation per px/s² of felt acceleration (static ε = κ·a/ω²): 6000 px/s² gives ε₂ ≈ 0.16.
 const KAPPA: [f32; 3] = [0.16 / 6000.0, 0.07 / 6000.0, 0.05 / 6000.0];
-const EPS_MAX: f32 = 0.28;
+const EPS_MAX: f32 = 0.2;
 
 pub struct Drop {
     pub radius: f32,
@@ -26,6 +26,8 @@ pub struct Drop {
     /// spring to the target while held (1/s², 1/s)
     pub k: f32,
     pub c: f32,
+    /// how strongly the surface answers acceleration (1 = a 34 px drop of water)
+    pub wobble: f32,
     /// free: tilt (unit-free, −1…1) and the screen it rolls on
     pub tilt_x: f32,
     pub tilt_y: f32,
@@ -52,6 +54,7 @@ impl Drop {
             held: false,
             k: 260.0,
             c: 24.0,
+            wobble: 1.0,
             tilt_x: 0.0,
             tilt_y: 0.0,
             width: 390.0,
@@ -145,7 +148,7 @@ impl Drop {
         let phi = atan2(fy, fx);
         for (m, &n) in MODES.iter().enumerate() {
             let w = self.omega(n);
-            let f = KAPPA[m] * w * w * a;
+            let f = KAPPA[m] * self.wobble * w * w * a;
             let (fc, fs) = (f * cos(n * phi), f * sin(n * phi));
             let s = &mut self.modes[m];
             s[2] += (fc - w * w * s[0] - 2.0 * ZETA * w * s[2]) * h;

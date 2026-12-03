@@ -19,6 +19,7 @@ interface Exports {
   scroll_accel(): number;
   drop_init(i: number, radius: number, x: number, y: number): void;
   drop_radius(i: number, r: number): void;
+  drop_spring(i: number, k: number, c: number, wobble: number): void;
   drop_screen(i: number, w: number, h: number): void;
   drop_hold(i: number, held: number, tx: number, ty: number): void;
   drop_place(i: number, x: number, y: number): void;

@@ -142,6 +142,8 @@ export function runLoader(tasks: Array<Promise<unknown>>, motion: boolean): Prom
           const mx = cx + (beads[0].x.x + beads[1].x.x) / 2;
           physics.api.drop_screen(LOADER_DROP, w, h);
           physics.api.drop_init(LOADER_DROP, rr, mx, cy);
+          // a soft flight (ζ = 0.85) and a gentle surface: it swells and sways, it doesn't splash
+          physics.api.drop_spring(LOADER_DROP, 70, 2 * 0.85 * Math.sqrt(70), 0.3);
           physics.api.drop_hold(LOADER_DROP, 1, mx, cy);
           physics.api.drop_jiggle(LOADER_DROP, 0.22, 0); // two lobes, along the line they met on
           grow.set(rr);

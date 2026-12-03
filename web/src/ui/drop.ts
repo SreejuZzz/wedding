@@ -43,7 +43,8 @@ export function initDrop(): void {
   const screen = (): void => api.drop_screen(PAGE_DROP, window.innerWidth, window.innerHeight);
   screen();
   window.addEventListener("resize", screen);
-  const home = { x: window.innerWidth - 56, y: window.innerHeight * 0.62 };
+  // it starts at the lower right, just above the dock, clear of the names
+  const home = { x: window.innerWidth - 52, y: window.innerHeight - 160 };
   api.drop_init(PAGE_DROP, RADIUS, touch ? home.x : -200, touch ? home.y : -200);
   api.drop_hold(PAGE_DROP, touch ? 0 : 1, home.x, home.y);
   document.documentElement.classList.add("has-drop");

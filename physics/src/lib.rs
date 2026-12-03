@@ -130,6 +130,14 @@ pub extern "C" fn drop_init(i: u32, radius: f32, x: f32, y: f32) {
     d.radius = radius;
     d.place(x, y);
 }
+/// The carrying spring (1/s², 1/s) and how much the surface wobbles.
+#[no_mangle]
+pub extern "C" fn drop_spring(i: u32, k: f32, c: f32, wobble: f32) {
+    let d = drop_world(i);
+    d.k = k;
+    d.c = c;
+    d.wobble = wobble;
+}
 #[no_mangle]
 pub extern "C" fn drop_radius(i: u32, r: f32) {
     drop_world(i).radius = r.max(1.0);
