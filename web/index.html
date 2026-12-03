@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sreejith &amp; Jestina</title>
+<meta name="description" content="The wedding of Sreejith and Jestina. Sunday, 10 January 2027, 10 am to 3 pm, at Enchanted Woods, Thottuva, Perumbavoor.">
+<meta name="theme-color" content="#F7F6F2">
+<!-- favicon: two lines, one heart: a rose stroke and a gold stroke, one for each of them, hooked together -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='r' gradientUnits='userSpaceOnUse' x1='8' y1='9' x2='26' y2='56'%3E%3Cstop offset='0' stop-color='%23ff5f7e'/%3E%3Cstop offset='1' stop-color='%23c8163f'/%3E%3C/linearGradient%3E%3ClinearGradient id='g' gradientUnits='userSpaceOnUse' x1='56' y1='9' x2='38' y2='56'%3E%3Cstop offset='0' stop-color='%23f6b54a'/%3E%3Cstop offset='1' stop-color='%23c77414'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='none' stroke-width='5.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M32 20.5C32 13.8 36.2 9 42.5 9 50.5 9 57 15.5 57 24.5 57 37.5 45.5 46.5 32 56' stroke='url(%23g)'/%3E%3Cpath d='M32 56C18.5 46.5 7 37.5 7 24.5 7 15.5 13.5 9 21.5 9 27.8 9 32 13.8 32 20.5' stroke='url(%23r)'/%3E%3Cpath d='M32 20.5C32 16.5 33.5 13.4 36 11.4' stroke='url(%23g)'/%3E%3C/g%3E%3C/svg%3E">
+<script>
+  // the page is built for its scripts; if they never start (blocked, offline), show the plain page after 8 s
+  document.documentElement.classList.add("js");
+  setTimeout(function () { if (!window.wedBoot) document.documentElement.classList.remove("js"); }, 8000);
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@300..600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Manjari:wght@400;700&text={{ML_TEXT}}&display=swap" rel="stylesheet">
+<link rel="preload" as="image" href="photos/hero-bamboo.jpg" fetchpriority="high">
+<script type="module" src="./src/main.ts"></script>
+</head>
+<body>
+
+<canvas class="water" id="water" aria-hidden="true"></canvas>
+
+<div class="loader" id="loader" role="status" aria-label="Loading">
+  <canvas class="loader-canvas" id="loader-canvas" aria-hidden="true"></canvas>
+  <div class="loader-text" id="loader-text">
+    <p class="loader-names">Sreejith <i>&amp;</i> Jestina</p>
+    <p class="label">10 · 01 · 2027 · Enchanted Woods</p>
+  </div>
+</div>
+
+<nav class="nav" id="nav" aria-label="Main">
+  <div class="nav-inner glass">
+    <a class="monogram" href="#top" aria-label="Back to top">S<i>&amp;</i>J</a>
+    <ul class="nav-links">
+      <li><a href="#couple">The couple</a></li>
+      <li><a href="#programme">Programme</a></li>
+      <li><a href="#moments">Moments</a></li>
+      <li><a class="btn btn-ink" href="#venue">Directions</a></li>
+    </ul>
+  </div>
+</nav>
+
+<nav class="dock" id="dock" aria-label="Sections">
+  <div class="dock-inner glass">
+    <span class="dock-pill" id="dock-pill" aria-hidden="true"></span>
+    <div class="dock-row">
+      <a href="#invitation">Invite</a><a href="#couple">Couple</a><a href="#programme">Day</a><a href="#moments">Photos</a><a href="#venue">Venue</a>
+    </div>
+    <div class="dock-row dock-inverse" id="dock-inverse" aria-hidden="true">
+      <a href="#invitation" tabindex="-1">Invite</a><a href="#couple" tabindex="-1">Couple</a><a href="#programme" tabindex="-1">Day</a><a href="#moments" tabindex="-1">Photos</a><a href="#venue" tabindex="-1">Venue</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <span class="chip glass"><span class="ml" lang="ml">വിവാഹം</span> The wedding of</span>
+        <h1 class="names" aria-label="Sreejith and Jestina">
+          <span class="line" data-split>Sreejith</span>
+          <span class="line"><span class="amp" data-split>&amp;</span><span data-split>Jestina</span></span>
+        </h1>
+        <p class="hero-lede">invite you to celebrate their wedding in a bamboo forest beside the river.</p>
+      </div>
+      <div class="orb-wrap">
+        <figure class="orb" id="hero-orb">
+          <span class="orb-ring glass" aria-hidden="true"></span>
+          <img src="photos/hero-bamboo.jpg" alt="Sreejith and Jestina standing together in front of a bamboo grove" width="719" height="959" fetchpriority="high" id="hero-img">
+          <span class="orb-gloss" aria-hidden="true"></span>
+          <figcaption class="orb-tag glass">10 · 01 · 2027</figcaption>
+        </figure>
+      </div>
+    </div>
+    <div class="facts-bar glass plate">
+      <div class="fact"><span class="label">Date</span><b>Sunday, 10 January 2027</b></div>
+      <div class="fact"><span class="label">Time</span><b>10:00 am to 3:00 pm</b></div>
+      <div class="fact"><span class="label">Venue</span><b>Enchanted Woods, Thottuva</b></div>
+      <a class="btn btn-ink" href="#venue">Directions <span class="arrow" aria-hidden="true">→</span></a>
+    </div>
+    <div class="motion-slot" id="motion-slot"></div>
+  </div>
+</header>
+
+<div class="marquee glass" aria-hidden="true">
+  <div class="marquee-track" id="marquee-track">
+    <div class="marquee-item">Sreejith <em>&amp;</em> Jestina <i class="dot"></i> 10 · 01 · 2027 <i class="dot"></i> Enchanted Woods <i class="dot"></i> <span class="ml" lang="ml">വിവാഹം</span> <i class="dot"></i></div>
+  </div>
+</div>
+
+<main>
+<section class="pad" id="invitation" aria-labelledby="invite-title">
+  <div class="wrap">
+    <div class="invite-panel glass plate">
+      <div class="invite-copy">
+        <p class="label">An invitation</p>
+        <h2 class="statement" id="invite-title">We would be honoured by your presence as we marry in a <em>bamboo forest</em> beside the river.</h2>
+        <p class="ml-line" lang="ml">നിങ്ങളെ സ്നേഹപൂർവ്വം ക്ഷണിക്കുന്നു</p>
+      </div>
+      <div class="invite-side">
+        <div class="odometer" id="odometer" role="timer" aria-live="off">
+          <div class="odo-unit"><div class="odo-digits" data-unit="days"></div><span class="label">Days</span></div>
+          <div class="odo-unit"><div class="odo-digits" data-unit="hours"></div><span class="label">Hours</span></div>
+          <div class="odo-unit"><div class="odo-digits" data-unit="minutes"></div><span class="label">Min</span></div>
+          <div class="odo-unit"><div class="odo-digits" data-unit="seconds"></div><span class="label">Sec</span></div>
+        </div>
+        <p class="count-done" id="count-done" hidden></p>
+        <div><a class="btn btn-glass" href="https://calendar.google.com/calendar/render?action=TEMPLATE&amp;text=Sreejith%20%26%20Jestina%20%E2%80%94%20Wedding&amp;dates=20270110T043000Z%2F20270110T093000Z&amp;location=Enchanted%20Woods%2C%20Koovappady%20P.O.%2C%20Thottuva%2C%20Perumbavoor%20683544&amp;details=Ceremony%20and%20lunch%2C%2010%3A00%20am%20to%203%3A00%20pm%20IST.%20Directions%3A%20{{MAPS_URL_ENCODED}}">Add to calendar <span class="arrow" aria-hidden="true">→</span></a></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="couple" aria-labelledby="couple-title">
+  <div class="duo-track" id="duo-track">
+    <div class="duo-stage" id="duo-stage">
+      <div class="duo-titles">
+        <span class="chip glass">The couple</span>
+        <h2 class="sr-only" id="couple-title">Him, her and us</h2>
+      </div>
+      <figure class="duo-card glass" id="duo-groom">
+        <span class="duo-word" aria-hidden="true">Him</span>
+        <img src="photos/sreejith-bw.jpg" alt="Black and white portrait of Sreejith" width="798" height="959" loading="lazy">
+        <figcaption><b>Sreejith</b><span class="label">The groom</span></figcaption>
+      </figure>
+      <figure class="duo-card glass" id="duo-bride">
+        <span class="duo-word" aria-hidden="true">Her</span>
+        <img src="photos/jestina-bw.jpg" alt="Black and white portrait of Jestina wearing jasmine in her hair" width="719" height="959" loading="lazy">
+        <figcaption><b>Jestina</b><span class="label">The bride</span></figcaption>
+      </figure>
+      <figure class="duo-card duo-together glass" id="duo-together">
+        <span class="duo-word" aria-hidden="true">Us</span>
+        <img src="photos/together-bw.jpg" alt="Black and white photo of Jestina and Sreejith smiling, each holding a bouquet" width="639" height="959" loading="lazy">
+        <figcaption><b>Together</b><span class="label">10 · 01 · 2027</span></figcaption>
+      </figure>
+      <div class="duo-progress" aria-hidden="true"><i id="duo-progress"></i></div>
+    </div>
+  </div>
+</section>
+
+<section class="pad" id="programme" aria-labelledby="programme-title">
+  <div class="wrap programme-grid">
+    <div class="programme-intro">
+      <p class="label">Sunday, 10 January</p>
+      <h2 class="heading" id="programme-title">The <em>programme</em></h2>
+      <p>Five hours at Enchanted Woods, from the morning ceremony to lunch on the lawn.</p>
+    </div>
+    <div class="programme glass plate" id="programme-panel">
+      <ol class="prog-list">
+        <li style="--mins:30"><time datetime="2027-01-10T10:30+05:30">10:30</time><span class="prog-mark" aria-hidden="true"><i class="prog-node"></i></span><div class="prog-body"><h3>Arrival</h3><p>Guests are welcomed in the bamboo grove. Parking is on site.</p></div></li>
+        <li style="--mins:30"><time datetime="2027-01-10T11:00+05:30">11:00</time><span class="prog-mark" aria-hidden="true"><i class="prog-node"></i></span><div class="prog-body"><h3>The ceremony</h3><p>On the lawn. Kindly be seated a few minutes before.</p></div></li>
+        <li style="--mins:60"><time datetime="2027-01-10T11:30+05:30">11:30</time><span class="prog-mark" aria-hidden="true"><i class="prog-node"></i></span><div class="prog-body"><h3>Blessings &amp; photographs</h3><p>With family, by the river.</p></div></li>
+        <li style="--mins:120"><time datetime="2027-01-10T12:30+05:30">12:30</time><span class="prog-mark" aria-hidden="true"><i class="prog-node"></i></span><div class="prog-body"><h3>Lunch</h3><p>Served on the lawn.</p></div></li>
+        <li><time datetime="2027-01-10T14:30+05:30">14:30</time><span class="prog-mark" aria-hidden="true"><i class="prog-node"></i></span><div class="prog-body"><h3>Farewell</h3><p>Concluding by three o’clock.</p></div></li>
+      </ol>
+      <span class="prog-rail" aria-hidden="true"></span>
+      <span class="prog-fill" aria-hidden="true"></span>
+      <span class="prog-bead" aria-hidden="true"></span>
+    </div>
+  </div>
+</section>
+
+<section class="pad pad-top-0" id="moments" aria-labelledby="moments-title">
+  <div class="wrap">
+    <div class="table-head">
+      <div>
+        <p class="label">Moments</p>
+        <h2 class="heading" id="moments-title">A table of <em>prints</em></h2>
+      </div>
+      <button class="btn btn-ink" type="button" id="toss-btn">Toss them</button>
+    </div>
+    <div class="desk glass" id="desk">
+      <div class="desk-prints" id="desk-prints">
+        <button class="print" type="button" data-full="photos/roll-01.jpg"><img src="photos/thumb/roll-01.jpg" alt="Sreejith and Jestina looking at each other beside a brick wall" width="719" height="959" loading="lazy"><span><b>Nº 01</b><em>Brick &amp; vine</em></span></button>
+        <button class="print" type="button" data-full="photos/roll-02.jpg"><img src="photos/thumb/roll-02.jpg" alt="Sreejith and Jestina in front of bamboo leaves" width="719" height="959" loading="lazy"><span><b>Nº 02</b><em>Bamboo</em></span></button>
+        <button class="print" type="button" data-full="photos/roll-03.jpg"><img src="photos/thumb/roll-03.jpg" alt="Sreejith and Jestina smiling under green leaves" width="719" height="959" loading="lazy"><span><b>Nº 03</b><em>Afternoon</em></span></button>
+        <button class="print" type="button" data-full="photos/roll-04.jpg"><img src="photos/thumb/roll-04.jpg" alt="Jestina and Sreejith holding bouquets" width="639" height="959" loading="lazy"><span><b>Nº 04</b><em>Bouquets</em></span></button>
+        <button class="print" type="button" data-full="photos/roll-05.jpg"><img src="photos/thumb/roll-05.jpg" alt="Sreejith and Jestina posing playfully" width="540" height="959" loading="lazy"><span><b>Nº 05</b><em>Mischief</em></span></button>
+        <button class="print" type="button" data-full="photos/closing.jpg"><img src="photos/thumb/closing.jpg" alt="Sreejith and Jestina in traditional clothes, smiling at each other" width="719" height="959" loading="lazy"><span><b>Nº 06</b><em>Kasavu</em></span></button>
+        <button class="print" type="button" data-full="photos/roll-07.jpg"><img src="photos/thumb/roll-07.jpg" alt="Sreejith and Jestina with their heads together, smiling at the camera" width="719" height="959" loading="lazy"><span><b>Nº 07</b><em>Side by side</em></span></button>
+        <button class="print" type="button" data-full="photos/roll-08.jpg"><img src="photos/thumb/roll-08.jpg" alt="Sreejith and Jestina standing together with misty hills behind them" width="539" height="959" loading="lazy"><span><b>Nº 08</b><em>Misty hills</em></span></button>
+        <button class="print" type="button" data-full="photos/roll-09.jpg"><img src="photos/thumb/roll-09.jpg" alt="Sreejith and Jestina taking a mirror selfie together" width="722" height="959" loading="lazy"><span><b>Nº 09</b><em>Mirror</em></span></button>
+        <button class="print" type="button" data-full="photos/roll-10.jpg"><img src="photos/thumb/roll-10.jpg" alt="Sreejith and Jestina taking a selfie on a lawn, Jestina in a red and black saree" width="719" height="959" loading="lazy"><span><b>Nº 10</b><em>On the lawn</em></span></button>
+        <button class="print" type="button" data-full="photos/roll-11.jpg"><img src="photos/thumb/roll-11.jpg" alt="Jestina resting her chin on her hand beside a smiling Sreejith" width="439" height="525" loading="lazy"><span><b>Nº 11</b><em>Snapshot</em></span></button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="pad pad-top-0" id="venue" aria-labelledby="venue-title">
+  <div class="wrap">
+    <div class="venue-panel glass plate">
+      <div class="venue-copy">
+        <p class="label">The venue</p>
+        <h2 class="venue-name" id="venue-title">Enchanted <em>Woods</em></h2>
+        <div><a class="btn btn-ink" href="{{MAPS_URL}}">Open in Google Maps <span class="arrow" aria-hidden="true">→</span></a></div>
+      </div>
+      <div class="qr-wrap">
+        <a class="qr-card" id="qr-card" href="{{MAPS_URL}}" aria-label="Open directions to Enchanted Woods in Google Maps">
+          <p class="label">Directions</p>
+          <span class="qr" id="qr" role="img" aria-label="QR code linking to the venue on Google Maps">{{QR_SVG}}</span>
+          <p class="qr-title">Scan to find your way</p>
+        </a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="pad pad-top-0" id="finale" aria-labelledby="finale-title">
+  <div class="wrap">
+    <div class="finale-panel glass plate">
+      <figure class="orb finale-orb" id="finale-orb">
+        <span class="orb-ring glass" aria-hidden="true"></span>
+        <img src="photos/closing.jpg" alt="Sreejith and Jestina in traditional clothes, smiling at each other" width="719" height="959" loading="lazy">
+        <span class="orb-gloss" aria-hidden="true"></span>
+      </figure>
+      <div class="finale-copy">
+        <p class="label">With love</p>
+        <h2 class="finale-line" id="finale-title">We look forward to celebrating <em>with you</em>.</h2>
+        <p class="signature">Sreejith &amp; Jestina</p>
+        <button class="btn btn-ink" type="button" id="bless-btn">Shower your blessings</button>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot glass plate">
+      <a class="monogram" href="#top">S<i>&amp;</i>J</a>
+      <span class="ml" lang="ml">വിവാഹം</span>
+      <span class="label">10 · 01 · 2027 · Enchanted Woods</span>
+    </div>
+  </div>
+</footer>
+
+<dialog class="lightbox" id="lightbox" aria-label="Photograph">
+  <button class="btn btn-glass lightbox-close" id="lightbox-close" type="button">Close</button>
+  <img id="lightbox-img" alt="">
+</dialog>
+
+<button class="qr-lift" id="qr-lift" type="button" aria-label="Close the QR code" hidden><span class="qr-veil" id="qr-veil"></span><span class="qr-big" id="qr-big"></span></button>
+
+<canvas class="petals" id="petals" aria-hidden="true"></canvas>
+<canvas class="drop" id="drop" aria-hidden="true"></canvas>
+
+</body>
+</html>

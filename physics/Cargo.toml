@@ -1,0 +1,25 @@
+[package]
+name = "physics"
+version = "1.0.0"
+edition = "2021"
+publish = false
+description = "Physics for the wedding site of Sreejith and Jestina: springs, a water drop, floating orbs, falling petals and a table of prints."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+libm = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

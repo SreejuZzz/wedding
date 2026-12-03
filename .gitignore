@@ -1,6 +1,8 @@
 node_modules/
 dist/
 screenshots/
-target/
-web/generated/
 test-results/
+playwright-report/
+physics/target/
+web/generated/
+web/public/photos/thumb/
