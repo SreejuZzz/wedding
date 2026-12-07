@@ -4,7 +4,7 @@ import { Ticker } from "../core/ticker";
 
 const TRACK = "music/lovely-piano-song.mp3";
 /** loudness in three bands, 30 frames a second (scripts/music-envelope.py) */
-const ENVELOPE = "music/lovely-piano-song.bin";
+const ENVELOPE = "music/lovely-piano-song.json";
 const FPS = 30;
 /** a resting bar: a short stub, so the button reads as sound even when quiet */
 const REST = 0.28;
@@ -35,9 +35,9 @@ export function initMusic(motion: boolean): void {
   let loading: Promise<void> | null = null;
   const loadEnvelope = (): void => {
     loading ??= fetch(ENVELOPE)
-      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
-      .then((b) => {
-        envelope = new Uint8Array(b);
+      .then((r) => (r.ok ? (r.json() as Promise<{ data: string }>) : Promise.reject(new Error(String(r.status)))))
+      .then((j) => {
+        envelope = Uint8Array.from(atob(j.data), (c) => c.charCodeAt(0));
       })
       .catch(() => undefined);
   };
