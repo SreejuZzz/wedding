@@ -185,7 +185,9 @@ export function initDrops(): void {
   // ---- the displacement maps: one per drop size (0.25 px steps), made off the frame's critical path ----
   const maps = new Map<number, { url: string; scale: number } | "pending">();
   const mapCanvas = document.createElement("canvas");
-  mapCanvas.width = mapCanvas.height = side;
+  // two map pixels per CSS px: the bending stays smooth on high-density screens
+  const MAP_RES = 2;
+  mapCanvas.width = mapCanvas.height = side * MAP_RES;
   const mapCtx = mapCanvas.getContext("2d");
   const applyMap = (s: Slot, key: number): void => {
     const m = maps.get(key);
@@ -201,7 +203,7 @@ export function initDrops(): void {
     }
     if (!mapCtx) return;
     maps.set(key, "pending");
-    const map = displacementMap(solve(key).profile, side, 1);
+    const map = displacementMap(solve(key).profile, side, MAP_RES);
     const pixels = mapCtx.createImageData(map.size, map.size);
     pixels.data.set(map.data);
     mapCtx.putImageData(pixels, 0, 0);

@@ -96,52 +96,77 @@ function radiusAt(outline: ArrayLike<number>, th: number): number {
 }
 
 /**
- * What a water drop on a phone's glass adds to the view through it (the refraction itself is the filter
- * behind it), all reflections, so no shadow: the screen makes its own light, and a drop on it casts none.
- * - The rim: seen from above, its steep sides bend the eye's rays far off toward the glass around and the
- *   underside of the drop: a thin dark edge. Their grazing reflection (Fresnel, large there) shows the room
- *   around the phone: brighter on the side the light comes from.
- * - The glint: the light's own reflection, where the surface normal bisects light and eye (found on the drop's
- *   solved profile), its size the light's ~8° in a mirror curved like the top, its brightness the Fresnel
- *   reflectance there times the lamp; a sharp core in it.
- * `light`: unit vector toward the light (x right, y down, z out of the screen).
+ * A dew bead on glass, lit by one light (`light`: unit vector toward it; x right, y down, z out of the screen).
+ * Everything is placed from where the light comes from:
+ * - a soft shadow on the glass, away from the light, and inside it the bright spot where the bead focuses the
+ *   light (a bead is a lens: the light through it gathers on the far side);
+ * - the bead's body: the rim facing the light is dark (that edge bends in the darker surroundings), the far
+ *   side glows with the light gathering inside it;
+ * - the highlight: the light's own reflection, where the surface normal bisects light and eye (found on the
+ *   solved profile), with a sharp core; and a faint second one opposite, the light reflected inside the
+ *   back of the bead;
+ * - a fine dark contact line along the live outline, which also smooths the refraction's clipped edge.
  */
 export function paintWaterDrop(ctx: CanvasRenderingContext2D, cx: number, cy: number, outline: ArrayLike<number>, profile: Profile, apex: number, light: [number, number, number]): void {
   const r = profile.r;
   const [lx, ly, lz] = light;
   const lxy = Math.hypot(lx, ly);
+  // in-plane direction toward the light (straight overhead: the shading centres)
   const ux = lxy > 1e-3 ? lx / lxy : 0;
   const uy = lxy > 1e-3 ? ly / lxy : 0;
+  // how far the light leans: 0 overhead, 1 at the horizon
+  const lean = Math.min(1, lxy / Math.max(Math.hypot(lxy, lz), 1e-3) * 1.4);
+
+  // ---- on the glass: the shadow, and the light the bead focuses ----
+  const sx = cx - ux * r * 0.32 * lean;
+  const sy = cy - uy * r * 0.32 * lean;
+  ctx.save();
+  // outside the drop only (tracePath starts the path; the box is added to it, and even-odd keeps the ring)
+  tracePath(ctx, cx, cy, outline);
+  ctx.rect(cx - r * 3, cy - r * 3, r * 6, r * 6);
+  ctx.clip("evenodd");
+  const shadow = ctx.createRadialGradient(sx, sy, r * 0.55, sx, sy, r * 1.22);
+  shadow.addColorStop(0, "rgba(20,24,28,0.2)");
+  shadow.addColorStop(0.55, "rgba(20,24,28,0.12)");
+  shadow.addColorStop(1, "rgba(20,24,28,0)");
+  ctx.fillStyle = shadow;
+  ctx.fillRect(cx - r * 3, cy - r * 3, r * 6, r * 6);
+  const fx = cx - ux * r * 0.92 * lean;
+  const fy = cy - uy * r * 0.92 * lean;
+  const focus = ctx.createRadialGradient(fx, fy, 0, fx, fy, r * 0.42);
+  focus.addColorStop(0, `rgba(255,255,250,${(0.55 * lean).toFixed(3)})`);
+  focus.addColorStop(1, "rgba(255,255,250,0)");
+  ctx.fillStyle = focus;
+  ctx.fillRect(cx - r * 3, cy - r * 3, r * 6, r * 6);
+  ctx.restore();
+
+  // ---- the bead's body ----
   ctx.save();
   tracePath(ctx, cx, cy, outline);
   ctx.clip();
-  // both follow the drop's live outline (strokes of it, inside the clip), so a sagging or sliding drop keeps
-  // a true edge: the dark edge, darker toward the rim
-  ctx.lineJoin = "round";
-  for (const [width, alpha] of [
-    [0.34, 0.05],
-    [0.18, 0.08],
-    [0.08, 0.13],
-    [0.03, 0.22],
-  ] as const) {
-    tracePath(ctx, cx, cy, outline);
-    ctx.lineWidth = 2 * width * r;
-    ctx.strokeStyle = `rgba(0,0,0,${alpha})`;
-    ctx.stroke();
-  }
-  // the room reflected at grazing angles: brightest on the rim facing the light, gone on the far side
-  if (lxy > 0.02) {
-    const sheen = ctx.createLinearGradient(cx + ux * r, cy + uy * r, cx - ux * r * 0.2, cy - uy * r * 0.2);
-    sheen.addColorStop(0, `rgba(255,255,255,${(0.3 * Math.min(1, lxy * 1.6)).toFixed(3)})`);
-    sheen.addColorStop(1, "rgba(255,255,255,0)");
-    tracePath(ctx, cx, cy, outline);
-    ctx.lineWidth = 0.14 * r;
-    ctx.strokeStyle = sheen;
-    ctx.stroke();
-  }
+  // the rim facing the light is dark: a gradient centred away from the light reaches its dark stops on the
+  // light's side of the rim, and barely touches the far side
+  const dx = cx - ux * r * 0.2;
+  const dy = cy - uy * r * 0.2;
+  // (narrow and light: the middle of the bead stays clear water)
+  const dark = ctx.createRadialGradient(dx, dy, r * 0.8, dx, dy, r * 1.2);
+  dark.addColorStop(0, "rgba(10,14,18,0)");
+  dark.addColorStop(0.4, "rgba(10,14,18,0.22)");
+  dark.addColorStop(1, "rgba(10,14,18,0.58)");
+  ctx.fillStyle = dark;
+  ctx.fillRect(cx - r * 2, cy - r * 2, r * 4, r * 4);
+  // the far side glows with the light gathering inside: a crescent along that rim, clear in the middle
+  const gx = cx - ux * r * 0.7;
+  const gy = cy - uy * r * 0.7;
+  const glow = ctx.createRadialGradient(gx, gy, 0, gx, gy, r * 0.5);
+  glow.addColorStop(0, `rgba(255,255,252,${(0.5 * Math.max(lean, 0.4)).toFixed(3)})`);
+  glow.addColorStop(0.55, `rgba(255,255,252,${(0.16 * Math.max(lean, 0.4)).toFixed(3)})`);
+  glow.addColorStop(1, "rgba(255,255,252,0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(cx - r * 2, cy - r * 2, r * 4, r * 4);
   ctx.restore();
 
-  // ---- the glint ----
+  // ---- the highlight ----
   const hz0 = lz + 1;
   const hn = Math.hypot(lx, ly, hz0);
   const hx = lx / hn;
@@ -160,25 +185,43 @@ export function paintWaterDrop(ctx: CanvasRenderingContext2D, cx: number, cy: nu
     else hi = mid;
   }
   const rho = hxy < 1e-3 ? 0 : (lo + hi) / 2;
-  const gx = cx + Math.cos(th) * rho * R;
-  const gy = cy + Math.sin(th) * rho * R;
-  const F = 0.02 + 0.98 * Math.pow(1 - hz, 5);
-  const alpha = Math.min(0.95, F * 34);
-  const size = Math.max(1.2, Math.min(apex, r) * 0.13);
-  const squash = Math.max(0.35, hz);
+  const px = cx + Math.cos(th) * rho * R;
+  const py = cy + Math.sin(th) * rho * R;
+  // a window-sized light seen in the bead: an ellipse along the rim, foreshortened across it
+  const size = Math.max(2, Math.min(apex, r) * 0.24);
+  const squash = Math.max(0.4, hz);
   ctx.save();
-  ctx.translate(gx, gy);
-  ctx.rotate(th);
-  ctx.scale(squash, 1);
-  const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, size * 1.8);
-  glow.addColorStop(0, `rgba(255,255,255,${alpha.toFixed(3)})`);
-  glow.addColorStop(0.35, `rgba(255,255,255,${(alpha * 0.75).toFixed(3)})`);
-  glow.addColorStop(1, "rgba(255,255,255,0)");
-  ctx.fillStyle = glow;
-  ctx.fillRect(-size * 2, -size * 2, size * 4, size * 4);
+  ctx.translate(px, py);
+  ctx.rotate(th + Math.PI / 2);
+  ctx.scale(1, squash * 0.62);
+  const spec = ctx.createRadialGradient(0, 0, 0, 0, 0, size);
+  spec.addColorStop(0, "rgba(255,255,255,0.95)");
+  spec.addColorStop(0.45, "rgba(255,255,255,0.8)");
+  spec.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = spec;
+  ctx.fillRect(-size, -size, size * 2, size * 2);
   ctx.restore();
-  ctx.fillStyle = "rgba(255,255,255,0.96)";
+  ctx.fillStyle = "rgba(255,255,255,1)";
   ctx.beginPath();
-  ctx.arc(gx, gy, Math.max(0.8, size * 0.3), 0, Math.PI * 2);
+  ctx.arc(px, py, Math.max(0.9, size * 0.22), 0, Math.PI * 2);
   ctx.fill();
+  // the light reflected inside the back of the bead: faint, on the far side, near the rim
+  const bx = cx - ux * R * 0.62;
+  const by = cy - uy * R * 0.62;
+  const back = ctx.createRadialGradient(bx, by, 0, bx, by, size * 0.7);
+  back.addColorStop(0, `rgba(255,255,255,${(0.5 * lean).toFixed(3)})`);
+  back.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = back;
+  ctx.fillRect(bx - size, by - size, size * 2, size * 2);
+
+  // ---- the contact line: fine, dark, smooth; it also hides the refraction's hard clipped edge ----
+  // darker on the light's side (where the rim is dark anyway), faint on the far side
+  ctx.lineJoin = "round";
+  const line = ctx.createLinearGradient(cx + ux * r, cy + uy * r, cx - ux * r, cy - uy * r);
+  line.addColorStop(0, "rgba(10,14,18,0.4)");
+  line.addColorStop(1, "rgba(10,14,18,0.12)");
+  tracePath(ctx, cx, cy, outline);
+  ctx.lineWidth = 1.3;
+  ctx.strokeStyle = lxy > 1e-3 ? line : "rgba(10,14,18,0.26)";
+  ctx.stroke();
 }

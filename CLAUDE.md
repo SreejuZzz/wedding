@@ -105,14 +105,17 @@ and `rustup target add wasm32-unknown-unknown`. `CHROME_PATH=/usr/bin/google-chr
     positioned by hand; far parts `visibility: hidden`), magnified by the drop's paraxial m and clipped to its outline. Copy
     rules: nothing inside may become a layer (`flatten`, will-change/backdrop off) and nothing may clip the copy's box
     (overflow, `contain: paint`, an inner clip box: Chrome rebuilt the layer on the couple collapse); 2 % white background.
-  - On top of either, the `.drop` canvas (2D, `paintWaterDrop`; also the touch target): **no shadow** (the screen makes its own
-    light; a drop on it casts none — the old shadow looked wrong); a thin dark edge (strokes of the live outline, darker toward
-    the rim: the steep sides send the eye's rays off to the glass around and the drop's underside); the room reflected at
-    grazing angles, a stroke brightest on the rim facing the light; the glint = the light's reflection where the profile's
-    normal bisects light and eye (bisection on the solved profile), Fresnel (Schlick) × lamp, sized by the apex curvature.
-    Light: phones = distant light from the top left swinging with tilt (same as the plates); desktop = point light at the
-    mouse, 420 px above the screen. Redrawn only when the outline moved > 0.2 px or the light moved visibly, at most every
-    10.4 ms. All 6 slots (and their filters, lenses, clips) exist from the start, each already clipped and aimed.
+  - On top of either, the `.drop` canvas (2D, `paintWaterDrop`; also the touch target) paints a **dew bead on glass**
+    (agreed 7 Dec: "a drop on a car windscreen"; a flat clear drop with no shading read as a ring), everything placed from the
+    light: a soft shadow on the glass away from the light (≤ 20 % dark) with the bright spot where the bead focuses the
+    light inside it; the rim facing the light dark (narrow: the middle stays clear water), the far side glowing with the
+    light gathered inside (a crescent at that rim); the highlight = the light's reflection where the solved profile's
+    normal bisects light and eye, an elongated window with a sharp core, plus a faint second one inside the back of the
+    bead; a fine contact line along the live outline (darker on the light's side) that also smooths the refraction's
+    clipped edge. The displacement map is made at 2 px per CSS px. Light: phones = distant light from the top left
+    swinging with tilt (same as the plates); desktop = point light at the mouse, 420 px above the screen. Redrawn only when
+    the outline moved > 0.2 px or the light moved visibly, at most every 10.4 ms. All 6 slots (and their filters, lenses,
+    clips) exist from the start, each already clipped and aimed.
   - Photo table: Rust rigid rectangles (mass ∝ area, table Coulomb friction, SAT + clipping contacts, sequential impulses,
     edges). Dealt from a stack (no collisions while dealing) when the table comes into view. Held prints are pulled at the grab
     point (they turn), thrown on release. Rows: 6+5 desktop, 4+4+3 tablet portrait, 3+3+3+2 phones.

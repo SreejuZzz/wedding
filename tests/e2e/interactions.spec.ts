@@ -238,7 +238,7 @@ test.describe("phone", () => {
     expect(errors).toEqual([]);
   });
 
-  test("tilting the phone slides the drop, and its reflection follows the light", async ({ page }) => {
+  test("tilting the phone slides the drop; its highlight and soft shadow follow the light", async ({ page }) => {
     const errors = watchErrors(page);
     await open(page);
     await page.waitForFunction(() => document.documentElement.classList.contains("has-drop"), null, { timeout: 8000 });
@@ -253,8 +253,8 @@ test.describe("phone", () => {
     // the light comes from the top left: its reflection sits up and to the left of the centre
     expect(before.x).toBeLessThan(-2);
     expect(before.y).toBeLessThan(-2);
-    // and a drop on a screen casts no shadow: nothing is drawn outside its outline
-    const outside = await page.evaluate(() => {
+    // its soft shadow falls away from the light (down and to the right), never darker than a light veil
+    const shade = await page.evaluate(() => {
       const c = document.querySelector<HTMLCanvasElement>(".drop")!;
       const copy = document.createElement("canvas");
       copy.width = c.width;
@@ -264,14 +264,26 @@ test.describe("phone", () => {
       const d = ctx.getImageData(0, 0, c.width, c.height).data;
       const scale = c.width / c.getBoundingClientRect().width;
       let most = 0;
+      let mx = 0;
+      let my = 0;
+      let sum = 0;
       for (let y = 0; y < c.height; y++) {
         for (let x = 0; x < c.width; x++) {
-          if (Math.hypot(x - c.width / 2, y - c.height / 2) / scale > 34 * 1.3) most = Math.max(most, d[(y * c.width + x) * 4 + 3] ?? 0);
+          const k = (y * c.width + x) * 4;
+          const dark = (d[k] ?? 0) + (d[k + 1] ?? 0) + (d[k + 2] ?? 0) < 200;
+          if (!dark || Math.hypot(x - c.width / 2, y - c.height / 2) / scale < 34 * 1.08) continue;
+          const a = d[k + 3] ?? 0;
+          most = Math.max(most, a);
+          mx += a * (x - c.width / 2);
+          my += a * (y - c.height / 2);
+          sum += a;
         }
       }
-      return most;
+      return { most, x: sum ? mx / sum : 0, y: sum ? my / sum : 0 };
     });
-    expect(outside).toBe(0);
+    expect(shade.most).toBeLessThan(0.25 * 255);
+    expect(shade.x).toBeGreaterThan(0);
+    expect(shade.y).toBeGreaterThan(0);
     // tip the phone to the left by 30°: the glass slopes down to the left and the light swings
     await orient(10, -30);
     await page.waitForTimeout(150);
