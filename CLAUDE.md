@@ -23,7 +23,7 @@ Rebuilt from scratch on 3 Dec 2026: physics in **Rust → WebAssembly**, page in
   Modules start only if their section exists (`has()` in `main.ts`); the dock reads its sections from its own links
   (`--links` sizes the droplet).
 - Deploy: the `announcement` job in `site.yml` force-pushes `dist-announcement/` (built files only, never the source) as one
-  commit to `main` of `SreejuZzz/marriage` (variable `ANNOUNCEMENT_REPO`), whose Pages deploys that branch, using the secret
+  commit to `main` of `SreejuZzz/Wed` (variable `ANNOUNCEMENT_REPO`), whose Pages deploys that branch, using the secret
   `ANNOUNCEMENT_TOKEN` (fine-grained, Contents read/write on that repo only); without the secret it warns and skips.
   DNS: `marriage` CNAME → `sreejuzzz.github.io`. The old `wedding.matteblack.in/with-love.html` was removed on purpose.
 - Caveat told to the couple: the two links are only as separate as their names; someone could guess `wedding.matteblack.in`.

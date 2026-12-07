@@ -3,7 +3,7 @@
 # - deploys the invitation (dist/) to this repository's GitHub Pages (wedding.matteblack.in).
 #   One-time setup: Settings → Pages → Build and deployment → Source: "GitHub Actions".
 # - pushes the announcement (dist-announcement/: only its own built files, never the source) to the main branch
-#   of the repository in the ANNOUNCEMENT_REPO variable (default SreejuZzz/marriage), whose Pages serves it at
+#   of the repository in the ANNOUNCEMENT_REPO variable (default SreejuZzz/Wed), whose Pages serves it at
 #   marriage.matteblack.in. One-time setup: a fine-grained token with Contents: read and write on that repository
 #   only, saved here as the secret ANNOUNCEMENT_TOKEN; there, Settings → Pages → Deploy from a branch → main / root.
 name: Build, check and deploy
@@ -109,7 +109,7 @@ jobs:
       - name: Push the announcement to its own repository
         env:
           TOKEN: ${{ secrets.ANNOUNCEMENT_TOKEN }}
-          REPO: ${{ vars.ANNOUNCEMENT_REPO || 'SreejuZzz/marriage' }}
+          REPO: ${{ vars.ANNOUNCEMENT_REPO || 'SreejuZzz/Wed' }}
         run: |
           if [ -z "$TOKEN" ]; then
             echo "::warning::ANNOUNCEMENT_TOKEN is not set, so marriage.matteblack.in was not updated."
