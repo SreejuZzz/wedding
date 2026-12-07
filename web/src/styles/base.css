@@ -122,6 +122,8 @@ section { scroll-margin-top: 96px; }
 /* sized to the largest viewport, so the address bar coming and going never reallocates it */
 .petals { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; height: 100lvh; pointer-events: none; z-index: 90; }
 /* the drops: each a small canvas, all made under the loader and only ever moved */
+/* the refraction behind a drop (Chromium): its backdrop is bent by the drop's displacement filter, set inline */
+.drop-bend { position: fixed; left: 0; top: 0; z-index: 171; pointer-events: none; will-change: transform; transform: translate3d(-9999px, 0, 0); }
 .drop { position: fixed; left: 0; top: 0; z-index: 172; pointer-events: none; will-change: transform; transform: translate3d(-9999px, 0, 0); }
 .drop.is-touchable { pointer-events: auto; touch-action: none; }
 /* the lens on the biggest drop: a live copy of the page at 1.8×, painted flat into the lens's one layer

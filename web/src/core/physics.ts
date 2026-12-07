@@ -26,6 +26,8 @@ interface Exports {
   drop_state_ptr(): number;
   drop_outline_ptr(): number;
   drop_outline_len(): number;
+  drop_optics(r: number): number;
+  drop_profile_len(): number;
   pond_reset(x: number, y: number, r: number): void;
   pond_screen(w: number, h: number): void;
   pond_tilt(x: number, y: number): void;

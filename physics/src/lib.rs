@@ -249,6 +249,24 @@ pub extern "C" fn pond_capacity() -> u32 {
     pond::MAX_DROPS as u32
 }
 
+static mut OPTICS: [f32; 3 + drop::PROFILE] = [0.0; 3 + drop::PROFILE];
+/// The drop of outline radius `r` standing on the glass: [height, apex radius, magnification, profile…]
+/// (the profile: height above the glass at `drop_profile_len()` even steps from the centre to the rim).
+#[no_mangle]
+pub extern "C" fn drop_optics(r: f32) -> *const f32 {
+    let o = pond().optics.get(r);
+    let out = unsafe { &mut *addr_of_mut!(OPTICS) };
+    out[0] = o.height;
+    out[1] = o.apex;
+    out[2] = o.magnify;
+    out[3..].copy_from_slice(&o.profile);
+    out.as_ptr()
+}
+#[no_mangle]
+pub extern "C" fn drop_profile_len() -> u32 {
+    drop::PROFILE as u32
+}
+
 /* ---------- floating orbs ---------- */
 #[no_mangle]
 pub extern "C" fn buoy_add(seed: u32) -> i32 {

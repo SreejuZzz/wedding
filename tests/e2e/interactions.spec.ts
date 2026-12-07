@@ -146,23 +146,28 @@ test.describe("phone", () => {
     const [moved] = await visibleDrops(page);
     // released while still moving, it slides a little before the glass grips it
     expect(moved && Math.hypot(moved.x - goal.x, moved.y - goal.y)).toBeLessThan(30);
-    // the copy inside the lens is aimed at exactly the page point under the drop's centre
-    const aim = await page.evaluate(() => {
-      const lens = document.querySelector<HTMLElement>(".lens")!;
-      const copy = document.querySelector<HTMLElement>(".lens-page")!;
-      const box = lens.getBoundingClientRect();
-      const m = /translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([\d.]+)\)/.exec(copy.style.transform);
-      if (!m) return null;
-      const [tx, ty, k] = [Number(m[1]), Number(m[2]), Number(m[3])];
-      return { scale: k, x: (box.width / 2 - tx) / k - window.scrollX, y: (box.height / 2 - ty) / k - window.scrollY, cx: box.x + box.width / 2, cy: box.y + box.height / 2 };
+    // the page behind the drop is bent by the drop's own displacement filter, riding with the drop
+    const bend = await page.evaluate(async () => {
+      const el = document.querySelector<HTMLElement>(".drop-bend")!;
+      const drop = document.querySelector<HTMLElement>(".drop")!;
+      const image = document.querySelector("#drop-bend-0 feImage")!;
+      const displace = document.querySelector("#drop-bend-0 feDisplacementMap")!;
+      for (let i = 0; i < 50 && !image.getAttribute("href"); i++) await new Promise((r) => setTimeout(r, 50));
+      const box = el.getBoundingClientRect();
+      return {
+        filter: el.style.getPropertyValue("backdrop-filter"),
+        same: el.style.transform === drop.style.transform,
+        map: image.getAttribute("href") ?? "",
+        scale: Number(displace.getAttribute("scale")),
+        cx: box.x + box.width / 2,
+        cy: box.y + box.height / 2,
+      };
     });
-    expect(aim).not.toBeNull();
-    if (!aim) return;
-    // a 34 px drop of water on glass (contact angle 105°, slightly flattened by its weight) magnifies ≈ 1.3×
-    expect(aim.scale).toBeGreaterThan(1.2);
-    expect(aim.scale).toBeLessThan(1.45);
-    expect(Math.abs(aim.x - aim.cx)).toBeLessThan(1);
-    expect(Math.abs(aim.y - aim.cy)).toBeLessThan(1);
+    expect(bend.filter).toContain("#drop-bend-0");
+    expect(bend.same).toBe(true);
+    expect(bend.map).toMatch(/^blob:/);
+    expect(bend.scale).toBeGreaterThan(4);
+    const aim = { cx: bend.cx, cy: bend.cy };
     // and it shows that text: dark ink inside the drop
     const png = PNG.sync.read(await page.screenshot({ clip: { x: aim.cx - 22, y: aim.cy - 22, width: 44, height: 44 } }));
     let ink = 0;
@@ -190,25 +195,31 @@ test.describe("phone", () => {
       await page.waitForTimeout(1200);
     });
     expect((await visibleDrops(page)).length).toBeGreaterThan(1);
-    // the pieces' canvases and lenses were there all along: splitting adds no layer
+    // the pieces' canvases and refraction elements were there all along: splitting adds no layer
     expect(added).toEqual([]);
-    // every piece is a lens aimed at the page under it, and smaller pieces magnify more
-    const lenses = await page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>(".lens")]
-        .filter((l) => !l.style.transform.includes("-9999"))
-        .map((l) => {
-          const drop = document.querySelector<HTMLElement>(`.drop[data-drop="${[...document.querySelectorAll(".lens")].indexOf(l)}"]`)!;
-          const m = /scale\(([\d.]+)\)/.exec(l.querySelector<HTMLElement>(".lens-page")!.style.transform);
-          return { same: l.style.transform === drop.style.transform, scale: Number(m?.[1] ?? 0), size: Number(/path\("M([\d.]+)/.exec(l.style.clipPath)?.[1] ?? 0) };
+    // every piece bends the page behind it through a map made for its own size
+    await page.waitForTimeout(300);
+    const pieces = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>(".drop-bend")]
+        .map((el, i) => ({ el, i }))
+        .filter(({ el }) => !el.style.transform.includes("-9999"))
+        .map(({ el, i }) => {
+          const drop = document.querySelector<HTMLElement>(`.drop[data-drop="${i}"]`)!;
+          return {
+            same: el.style.transform === drop.style.transform,
+            map: document.querySelector(`#drop-bend-${i} feImage`)!.getAttribute("href") ?? "",
+            scale: Number(document.querySelector(`#drop-bend-${i} feDisplacementMap`)!.getAttribute("scale")),
+          };
         }),
     );
-    expect(lenses.length).toBeGreaterThan(1);
-    for (const l of lenses) {
-      expect(l.same).toBe(true);
-      expect(l.scale).toBeGreaterThan(1.2);
+    expect(pieces.length).toBeGreaterThan(1);
+    for (const p of pieces) {
+      expect(p.same).toBe(true);
+      expect(p.map).toMatch(/^blob:/);
+      expect(p.scale).toBeGreaterThan(2);
     }
-    const bySize = [...lenses].sort((a, b) => b.size - a.size);
-    expect((bySize.at(-1)?.scale ?? 0) > (bySize[0]?.scale ?? 0)).toBe(true);
+    // pieces of different sizes bend differently
+    expect(new Set(pieces.map((p) => p.map)).size).toBeGreaterThan(1);
     // carry the drops onto each other until one is left
     for (let k = 0; k < 6; k++) {
       const all = await visibleDrops(page);
@@ -242,6 +253,25 @@ test.describe("phone", () => {
     // the light comes from the top left: its reflection sits up and to the left of the centre
     expect(before.x).toBeLessThan(-2);
     expect(before.y).toBeLessThan(-2);
+    // and a drop on a screen casts no shadow: nothing is drawn outside its outline
+    const outside = await page.evaluate(() => {
+      const c = document.querySelector<HTMLCanvasElement>(".drop")!;
+      const copy = document.createElement("canvas");
+      copy.width = c.width;
+      copy.height = c.height;
+      const ctx = copy.getContext("2d")!;
+      ctx.drawImage(c, 0, 0);
+      const d = ctx.getImageData(0, 0, c.width, c.height).data;
+      const scale = c.width / c.getBoundingClientRect().width;
+      let most = 0;
+      for (let y = 0; y < c.height; y++) {
+        for (let x = 0; x < c.width; x++) {
+          if (Math.hypot(x - c.width / 2, y - c.height / 2) / scale > 34 * 1.3) most = Math.max(most, d[(y * c.width + x) * 4 + 3] ?? 0);
+        }
+      }
+      return most;
+    });
+    expect(outside).toBe(0);
     // tip the phone to the left by 30°: the glass slopes down to the left and the light swings
     await orient(10, -30);
     await page.waitForTimeout(150);

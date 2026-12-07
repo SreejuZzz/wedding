@@ -1,3 +1,5 @@
+import { surfaceAt, type Profile } from "./refraction";
+
 /**
  * Paints a water drop on a 2D canvas, lit from the top left: a soft shadow cast away from the light (with a
  * caustic, the light the drop focuses), a dark refracting rim, a bright crescent of transmitted light opposite
@@ -84,17 +86,6 @@ export function paintDrop(ctx: CanvasRenderingContext2D, cx: number, cy: number,
   ctx.restore();
 }
 
-export interface DropShape {
-  /** height at the centre, profile exponent, radius of curvature at the apex (CSS px): `optics` in drop.rs */
-  height: number;
-  exponent: number;
-  apex: number;
-}
-
-const N_WATER = 1.333;
-/** the share of the page's light that comes straight from the light (the same as the shader's) */
-const DIRECT = 0.25;
-
 /** Radius of the outline at angle `th`. */
 function radiusAt(outline: ArrayLike<number>, th: number): number {
   const n = outline.length;
@@ -105,64 +96,52 @@ function radiusAt(outline: ArrayLike<number>, th: number): number {
 }
 
 /**
- * The page's drops drawn in 2D (browsers that copy WebGL frames on the CPU), with the same optics as the
- * shader worked out where they peak instead of per pixel. The glint is the light's reflection: it sits where
- * the surface normal is the half-vector between the light and the eye (found on the drop's profile
- * z = h(1 − ρ^s)^½), its size the light's ~8° seen in a mirror curved like the apex, its brightness the
- * Fresnel reflectance there times the lamp. The shadow falls away from the light by the drop's height; the
- * light the drop focuses (focal length n·R/(n − 1)) makes a caustic disc inside it, the energy conserved.
- * The steep rim is dark. `light`: unit vector toward the light (x right, y down, z out of the screen).
+ * What a water drop on a phone's glass adds to the view through it (the refraction itself is the filter
+ * behind it), all reflections, so no shadow: the screen makes its own light, and a drop on it casts none.
+ * - The rim: seen from above, its steep sides bend the eye's rays far off toward the glass around and the
+ *   underside of the drop: a thin dark edge. Their grazing reflection (Fresnel, large there) shows the room
+ *   around the phone: brighter on the side the light comes from.
+ * - The glint: the light's own reflection, where the surface normal bisects light and eye (found on the drop's
+ *   solved profile), its size the light's ~8° in a mirror curved like the top, its brightness the Fresnel
+ *   reflectance there times the lamp; a sharp core in it.
+ * `light`: unit vector toward the light (x right, y down, z out of the screen).
  */
-export function paintLitDrop(ctx: CanvasRenderingContext2D, cx: number, cy: number, outline: ArrayLike<number>, r: number, shape: DropShape, light: [number, number, number]): void {
+export function paintWaterDrop(ctx: CanvasRenderingContext2D, cx: number, cy: number, outline: ArrayLike<number>, profile: Profile, apex: number, light: [number, number, number]): void {
+  const r = profile.r;
   const [lx, ly, lz] = light;
-  const h = shape.height;
-  const s = shape.exponent;
-  // ---- outside: shadow and caustic ----
-  const lean = 1 / Math.max(lz, 0.25);
-  const sx = cx - lx * lean * h * 0.55;
-  const sy = cy - ly * lean * h * 0.55;
-  const focal = (N_WATER * Math.max(shape.apex, 1)) / (N_WATER - 1);
-  const rc = r * Math.max(0.18, Math.abs(1 - h / focal));
-  const focused = (0.9 * r * r) / (rc * rc);
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(cx - r * 3, cy - r * 3, r * 6, r * 6);
-  tracePath(ctx, cx, cy, outline);
-  ctx.clip("evenodd");
-  const dark = DIRECT * (1 - 0.12);
-  const shadow = ctx.createRadialGradient(sx, sy, rc, sx, sy, r + 2);
-  shadow.addColorStop(0, `rgba(0,0,0,${dark.toFixed(3)})`);
-  shadow.addColorStop(0.85, `rgba(0,0,0,${dark.toFixed(3)})`);
-  shadow.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = shadow;
-  ctx.beginPath();
-  ctx.arc(sx, sy, r + 2, 0, Math.PI * 2);
-  ctx.arc(sx, sy, rc, 0, Math.PI * 2, true);
-  ctx.fill();
-  const bright = Math.min(0.6, DIRECT * (focused - 1));
-  if (bright > 0) {
-    const caustic = ctx.createRadialGradient(sx, sy, 0, sx, sy, rc + 1.5);
-    caustic.addColorStop(0, `rgba(255,255,255,${bright.toFixed(3)})`);
-    caustic.addColorStop(0.8, `rgba(255,255,255,${(bright * 0.8).toFixed(3)})`);
-    caustic.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = caustic;
-    ctx.fillRect(sx - rc - 2, sy - rc - 2, rc * 2 + 4, rc * 2 + 4);
-  }
-  ctx.restore();
-
-  // ---- inside: the dark rim ----
+  const lxy = Math.hypot(lx, ly);
+  const ux = lxy > 1e-3 ? lx / lxy : 0;
+  const uy = lxy > 1e-3 ? ly / lxy : 0;
   ctx.save();
   tracePath(ctx, cx, cy, outline);
   ctx.clip();
-  const rim = ctx.createRadialGradient(cx, cy, r * 0.78, cx, cy, r * 1.02);
-  rim.addColorStop(0, "rgba(0,0,0,0)");
-  rim.addColorStop(1, "rgba(0,0,0,0.42)");
-  ctx.fillStyle = rim;
-  ctx.fillRect(cx - r * 2, cy - r * 2, r * 4, r * 4);
+  // both follow the drop's live outline (strokes of it, inside the clip), so a sagging or sliding drop keeps
+  // a true edge: the dark edge, darker toward the rim
+  ctx.lineJoin = "round";
+  for (const [width, alpha] of [
+    [0.34, 0.05],
+    [0.18, 0.08],
+    [0.08, 0.13],
+    [0.03, 0.22],
+  ] as const) {
+    tracePath(ctx, cx, cy, outline);
+    ctx.lineWidth = 2 * width * r;
+    ctx.strokeStyle = `rgba(0,0,0,${alpha})`;
+    ctx.stroke();
+  }
+  // the room reflected at grazing angles: brightest on the rim facing the light, gone on the far side
+  if (lxy > 0.02) {
+    const sheen = ctx.createLinearGradient(cx + ux * r, cy + uy * r, cx - ux * r * 0.2, cy - uy * r * 0.2);
+    sheen.addColorStop(0, `rgba(255,255,255,${(0.3 * Math.min(1, lxy * 1.6)).toFixed(3)})`);
+    sheen.addColorStop(1, "rgba(255,255,255,0)");
+    tracePath(ctx, cx, cy, outline);
+    ctx.lineWidth = 0.14 * r;
+    ctx.strokeStyle = sheen;
+    ctx.stroke();
+  }
   ctx.restore();
 
-  // ---- the light's reflection ----
-  // half-vector between the light and the eye (0, 0, 1)
+  // ---- the glint ----
   const hz0 = lz + 1;
   const hn = Math.hypot(lx, ly, hz0);
   const hx = lx / hn;
@@ -171,27 +150,21 @@ export function paintLitDrop(ctx: CanvasRenderingContext2D, cx: number, cy: numb
   const hxy = Math.hypot(hx, hy);
   const th = Math.atan2(hy, hx);
   const R = radiusAt(outline, th);
-  // where the slope |dz/dr| equals |H.xy| / H.z along that direction (the slope grows with ρ: bisection)
+  // where the slope −dz/dr equals |H.xy| / H.z along that direction (it grows toward the rim: bisection)
   const want = hxy / Math.max(hz, 1e-3);
-  const slope = (rho: number): number => {
-    const rs = Math.pow(rho, s);
-    return (h * 0.5 * s * Math.pow(rho, s - 1)) / Math.sqrt(Math.max(1 - rs, 1e-4)) / Math.max(R, 1);
-  };
   let lo = 0;
   let hi = 0.995;
-  for (let k = 0; k < 24; k++) {
+  for (let k = 0; k < 22; k++) {
     const mid = (lo + hi) / 2;
-    if (slope(mid) < want) lo = mid;
+    if (-surfaceAt(profile, mid)[1] < want) lo = mid;
     else hi = mid;
   }
   const rho = hxy < 1e-3 ? 0 : (lo + hi) / 2;
   const gx = cx + Math.cos(th) * rho * R;
   const gy = cy + Math.sin(th) * rho * R;
-  // Fresnel (Schlick) at that point: the normal is H, the eye is +z
   const F = 0.02 + 0.98 * Math.pow(1 - hz, 5);
   const alpha = Math.min(0.95, F * 34);
-  const size = Math.max(1.2, Math.min(shape.apex, r) * 0.14);
-  // foreshortened across the slope (the surface there faces away from the eye by acos(hz))
+  const size = Math.max(1.2, Math.min(apex, r) * 0.13);
   const squash = Math.max(0.35, hz);
   ctx.save();
   ctx.translate(gx, gy);
@@ -199,12 +172,12 @@ export function paintLitDrop(ctx: CanvasRenderingContext2D, cx: number, cy: numb
   ctx.scale(squash, 1);
   const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, size * 1.8);
   glow.addColorStop(0, `rgba(255,255,255,${alpha.toFixed(3)})`);
-  glow.addColorStop(0.35, `rgba(255,255,255,${(alpha * 0.8).toFixed(3)})`);
+  glow.addColorStop(0.35, `rgba(255,255,255,${(alpha * 0.75).toFixed(3)})`);
   glow.addColorStop(1, "rgba(255,255,255,0)");
   ctx.fillStyle = glow;
   ctx.fillRect(-size * 2, -size * 2, size * 4, size * 4);
   ctx.restore();
-  ctx.fillStyle = "rgba(255,255,255,0.95)";
+  ctx.fillStyle = "rgba(255,255,255,0.96)";
   ctx.beginPath();
   ctx.arc(gx, gy, Math.max(0.8, size * 0.3), 0, Math.PI * 2);
   ctx.fill();

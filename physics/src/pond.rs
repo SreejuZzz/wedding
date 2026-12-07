@@ -8,11 +8,11 @@
 //! Drops close enough to be joined by a film of water drain together (capillary bridging) and merge.
 //! Area (water) and momentum are conserved through every split and merge.
 
-use crate::drop::{optics, Surface, OUTLINE, R_REF};
+use crate::drop::{OpticsTable, Surface, OUTLINE, R_REF};
 use crate::math::{clamp, sqrt, substeps, Rng, STEP};
 
 pub const MAX_DROPS: usize = 6;
-/// per drop: alive, x, y, vx, vy, radius, stretch, held, height, profile exponent, apex radius, magnification
+/// per drop: alive, x, y, vx, vy, radius, stretch, held, height, apex radius, (unused), magnification
 pub const STRIDE: usize = 12;
 /// gravity along fully tilted glass (sin = 1), in px/s²
 const GRAVITY: f32 = 2400.0;
@@ -77,6 +77,9 @@ pub struct Pond {
     pub outlines: [f32; MAX_DROPS * OUTLINE],
     /// the film's pull on each drop this sub-step (px/s²)
     bridge: [(f32, f32); MAX_DROPS],
+    /// the radius each drop's optics were last worked out for
+    optics_r: [f32; MAX_DROPS],
+    pub optics: OpticsTable,
 }
 
 impl Pond {
@@ -95,6 +98,8 @@ impl Pond {
             out: [0.0; MAX_DROPS * STRIDE],
             outlines: [0.0; MAX_DROPS * OUTLINE],
             bridge: [(0.0, 0.0); MAX_DROPS],
+            optics_r: [-1.0; MAX_DROPS],
+            optics: OpticsTable::new(),
         }
     }
 
@@ -421,11 +426,15 @@ impl Pond {
             self.out[o + 6] = b.surface.stretch;
             self.out[o + 7] = (self.held == i as i32) as u8 as f32;
             if b.alive {
-                let lens = optics(b.r);
-                self.out[o + 8] = lens.height;
-                self.out[o + 9] = lens.exponent;
-                self.out[o + 10] = lens.apex;
-                self.out[o + 11] = lens.magnify;
+                // the optics depend on the radius only, which changes at splits and merges: keep the last
+                if self.optics_r[i] != b.r {
+                    let lens = self.optics.get(b.r);
+                    self.optics_r[i] = b.r;
+                    self.out[o + 8] = lens.height;
+                    self.out[o + 9] = lens.apex;
+                    self.out[o + 10] = 0.0;
+                    self.out[o + 11] = lens.magnify;
+                }
             }
             if b.alive {
                 self.outlines[i * OUTLINE..(i + 1) * OUTLINE].copy_from_slice(&b.surface.outline);
