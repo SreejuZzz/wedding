@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { open, scrollToId, watchErrors } from "./helpers";
+import { ANNOUNCEMENT, open, scrollToId, watchErrors } from "./helpers";
 
 /** Every layout the guests are likely to use: phones first. */
 const SIZES = [
@@ -19,10 +19,10 @@ const SIZES = [
   { name: "desktop-2560", width: 2560, height: 1440, touch: false },
 ] as const;
 
-/** The invitation, and the announcement for the people who are not invited (a few sizes: same layout code). */
+/** The invitation, and the announcement for the people who are not invited (its own site; a few sizes: same layout code). */
 const PAGES = [
   { name: "", path: "/", sections: ["top", "invitation", "couple", "programme", "moments", "venue", "finale"], sizes: SIZES.map((s) => s.name) },
-  { name: "announcement ", path: "/with-love.html", sections: ["top", "news", "couple", "moments", "finale"], sizes: ["phone-390", "phone-360", "landscape-844", "tablet-768", "laptop-1366"] },
+  { name: "announcement ", path: ANNOUNCEMENT, sections: ["top", "news", "couple", "moments", "finale"], sizes: ["phone-390", "phone-360", "landscape-844", "tablet-768", "laptop-1366"] },
 ] as const;
 
 for (const { name: pageName, path, sections, sizes } of PAGES)

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import QRCode from "qrcode";
 import sharp from "sharp";
@@ -11,10 +11,16 @@ export const MAPS_URL = "https://maps.app.goo.gl/kFsiCWWuwiRurToF9";
 const WEB = join(import.meta.dirname, "web");
 const PUBLIC = join(WEB, "public");
 /**
- * Two pages, one design: the invitation (index.html) and, for the people who are not invited, the
- * announcement (with-love.html: no venue, map, programme or calendar, and nothing linking to the invitation).
+ * Two sites, one design, built separately so neither carries the other: the invitation (index.html → dist/,
+ * wedding.matteblack.in) and, for the people who are not invited, the announcement (with-love.html →
+ * dist-announcement/index.html, marriage.matteblack.in: no venue, map, programme or calendar, nothing linking
+ * to the invitation). `vite build` makes the first, `vite build --mode announcement` the second.
  */
-export const PAGES = ["index.html", "with-love.html"] as const;
+export const SITES = {
+  invitation: { page: "index.html", outDir: "dist", host: "wedding.matteblack.in" },
+  announcement: { page: "with-love.html", outDir: "dist-announcement", host: "marriage.matteblack.in" },
+} as const;
+type Site = (typeof SITES)[keyof typeof SITES];
 
 /** Every character of the Malayalam text on the page, so the font request carries only those glyphs. */
 export function malayalamText(html: string): string {
@@ -42,18 +48,21 @@ async function makeThumbs(html: string): Promise<void> {
   writeFileSync(ledgerPath, JSON.stringify(ledger, null, 2) + "\n");
 }
 
-function weddingPage(): Plugin {
+function weddingPage(site: Site): Plugin {
+  const outDir = join(import.meta.dirname, site.outDir);
+  let building = false;
   return {
     name: "wedding-page",
+    configResolved(config) {
+      building = config.command === "build";
+    },
     async buildStart() {
-      for (const page of PAGES) {
-        const html = readFileSync(join(WEB, page), "utf8");
-        for (const m of html.matchAll(/(?:src|data-full)="(photos\/[\w/.-]+)"/g)) {
-          const path = m[1] as string;
-          if (!path.includes("/thumb/") && !existsSync(join(PUBLIC, path))) throw new Error(`missing photo: ${path}`);
-        }
-        await makeThumbs(html);
+      const html = readFileSync(join(WEB, site.page), "utf8");
+      for (const m of html.matchAll(/(?:src|data-full)="(photos\/[\w/.-]+)"/g)) {
+        const path = m[1] as string;
+        if (!path.includes("/thumb/") && !existsSync(join(PUBLIC, path))) throw new Error(`missing photo: ${path}`);
       }
+      await makeThumbs(html);
     },
     async transformIndexHtml(html) {
       // only the invitation carries the venue
@@ -65,23 +74,33 @@ function weddingPage(): Plugin {
         .replace("{{QR_SVG}}", qr.replace("<svg ", '<svg aria-hidden="true" focusable="false" '))
         .replace("{{ML_TEXT}}", encodeURIComponent(malayalamText(html)));
     },
+    // each site's page is its own front page, with its custom domain (GitHub Pages reads CNAME when deploying a branch)
+    closeBundle() {
+      if (!building) return;
+      if (site.page !== "index.html") renameSync(join(outDir, site.page), join(outDir, "index.html"));
+      writeFileSync(join(outDir, "CNAME"), site.host + "\n");
+      writeFileSync(join(outDir, ".nojekyll"), "");
+    },
   };
 }
 
-export default defineConfig({
-  root: WEB,
-  base: "./",
-  publicDir: PUBLIC,
-  plugins: [weddingPage()],
-  build: {
-    outDir: join(import.meta.dirname, "dist"),
-    emptyOutDir: true,
-    target: "es2022",
-    assetsInlineLimit: 0,
-    modulePreload: { polyfill: false },
-    reportCompressedSize: false,
-    rolldownOptions: { input: Object.fromEntries(PAGES.map((p) => [p.replace(".html", ""), join(WEB, p)])) },
-  },
-  server: { port: 5173 },
-  preview: { port: 8000 },
+export default defineConfig(({ mode }) => {
+  const site = mode === "announcement" ? SITES.announcement : SITES.invitation;
+  return {
+    root: WEB,
+    base: "./",
+    publicDir: PUBLIC,
+    plugins: [weddingPage(site)],
+    build: {
+      outDir: join(import.meta.dirname, site.outDir),
+      emptyOutDir: true,
+      target: "es2022",
+      assetsInlineLimit: 0,
+      modulePreload: { polyfill: false },
+      reportCompressedSize: false,
+      rolldownOptions: { input: { main: join(WEB, site.page) } },
+    },
+    server: { port: 5173 },
+    preview: { port: site === SITES.announcement ? 8001 : 8000 },
+  };
 });

@@ -6,21 +6,27 @@ https://enchantedwoodsresort.in/). Exact map pin: https://maps.app.goo.gl/kFsiCW
 
 Rebuilt from scratch on 3 Dec 2026: physics in **Rust → WebAssembly**, page in **TypeScript + Vite**.
 
-## Two pages (7 Dec)
+## Two sites (7 Dec)
 
-- **Invitation** `web/index.html` → the site's main address: everything below.
-- **Announcement** `web/with-love.html` → `…/with-love.html` (GitHub Pages also serves `…/with-love`), for the people the
+- **Invitation** `web/index.html` → https://wedding.matteblack.in (this repo's GitHub Pages): everything below.
+- **Announcement** `web/with-love.html` → https://marriage.matteblack.in, a separate site, for the people the
   couple is not inviting ("just share the joy", English only, no Malayalam): names, "are getting married", the day (Sunday,
   10 January 2027), countdown, the couple story, the table of prints, music and the water drop, a closing "Your love and
   blessings mean the world to us." **It must never carry where or when exactly, or lead to the invitation:** no venue, map,
-  QR, programme, time of day, calendar link or blessings shower; every link is in-page (`#…`); `noindex`. The shared JS and CSS
-  are built once for both pages, so **no venue text in code**: page-specific words live in each page's HTML (e.g. the countdown's
+  QR, programme, time of day, calendar link or blessings shower; every link is in-page (`#…`); `noindex`. The two sites are
+  built separately from the same source (`vite build` → `dist/`, `vite build --mode announcement` → `dist-announcement/`, where
+  `with-love.html` becomes `index.html`; `SITES` in `vite.config.ts`, each writes its `CNAME`), so neither site contains the
+  other's page. The JS and CSS are shared source, so **no venue text in code**: page-specific words live in each page's HTML (e.g. the countdown's
   "Today, at Enchanted Woods." is `data-today` on the invitation's `#count-done`). `tests/e2e/announcement.spec.ts` scans the
-  announcement HTML, every asset it loads and its visible text for the venue, address, map/calendar links and the times.
+  announcement HTML, every asset it loads, its visible text and every text file in `dist-announcement/` for the venue, address,
+  map/calendar links and the times, and checks `dist/` has no `with-love.html`.
   Modules start only if their section exists (`has()` in `main.ts`); the dock reads its sections from its own links
   (`--links` sizes the droplet).
-- Caveat told to the couple: whoever has the announcement link can strip `with-love.html` and reach the invitation at the
-  main address. Swapping them (invitation at a hard-to-guess path) would change the invitation's link.
+- Deploy: the `announcement` job in `site.yml` force-pushes `dist-announcement/` (built files only, never the source) as one
+  commit to `main` of `SreejuZzz/marriage` (variable `ANNOUNCEMENT_REPO`), whose Pages deploys that branch, using the secret
+  `ANNOUNCEMENT_TOKEN` (fine-grained, Contents read/write on that repo only); without the secret it warns and skips.
+  DNS: `marriage` CNAME → `sreejuzzz.github.io`. The old `wedding.matteblack.in/with-love.html` was removed on purpose.
+- Caveat told to the couple: the two links are only as separate as their names; someone could guess `wedding.matteblack.in`.
 
 ## Layout of this repo
 
@@ -48,9 +54,11 @@ Rebuilt from scratch on 3 Dec 2026: physics in **Rust → WebAssembly**, page in
 - `tests/unit/` (Vitest), `tests/e2e/` (Playwright: 13 screen sizes (5 for the announcement), the announcement's privacy, QR decode, QR lift, drop carrying + lens, flick-split (no new layer, every piece a lens) + merge, tilt slides the drop and moves its glint,
   music (first tap, pause stays), couple collapse,
   no new layer on the petal shower, dock, table drag/lightbox/toss, reduced motion). Screenshots go to `screenshots/`.
-- `dist/` — the deployable site (generated; not committed). `.github/workflows/site.yml` runs `npm run check` and deploys `dist/`.
+- `dist/`, `dist-announcement/` — the two deployable sites (generated; not committed). `.github/workflows/site.yml` runs
+  `npm run check`, deploys `dist/` to Pages and pushes `dist-announcement/` to the announcement's repo.
 
-Commands: `npm install`, then `npm run dev` (http://localhost:5173), `npm run build`, `npm run preview` (:8000),
+Commands: `npm install`, then `npm run dev` (http://localhost:5173), `npm run build` (both sites), `npm run preview` (invitation, :8000),
+`npm run preview:announcement` (:8001; in dev it is http://localhost:5173/with-love.html),
 `npm run check` (typecheck, ESLint, Clippy, cargo test, Vitest, build, Playwright). First time: `npx playwright install chromium`
 and `rustup target add wasm32-unknown-unknown`. `CHROME_PATH=/usr/bin/google-chrome` makes Playwright use an installed Chrome.
 

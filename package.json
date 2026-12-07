@@ -10,8 +10,9 @@
   "scripts": {
     "wasm": "node scripts/build-wasm.mjs",
     "dev": "npm run wasm && vite",
-    "build": "npm run wasm && vite build",
+    "build": "npm run wasm && vite build && vite build --mode announcement",
     "preview": "vite preview --port 8000",
+    "preview:announcement": "vite preview --mode announcement --port 8001",
     "perf": "node scripts/perf.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . && cargo clippy --manifest-path physics/Cargo.toml --all-targets -q -- -D warnings",

@@ -3,6 +3,8 @@ import type { Page } from "@playwright/test";
 export const PHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true } as const;
 export const DESKTOP = { viewport: { width: 1366, height: 860 } } as const;
 export const MAPS_URL = "https://maps.app.goo.gl/kFsiCWWuwiRurToF9";
+/** The announcement is its own site (marriage.matteblack.in); `vite preview --mode announcement` serves it here. */
+export const ANNOUNCEMENT = "http://localhost:8001/";
 
 /** Collects page errors, console errors and warnings, and failed requests (fonts from Google excepted: CI may be offline). */
 export function watchErrors(page: Page): string[] {

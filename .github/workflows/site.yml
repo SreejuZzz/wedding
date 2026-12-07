@@ -1,6 +1,11 @@
-# Type-checks, lints (ESLint and Clippy), runs the physics and unit tests, builds the site (Rust → WebAssembly,
-# then Vite), runs the browser tests on 13 screen sizes, keeps the screenshots, and deploys dist/ to GitHub
-# Pages on every push to main. One-time setup: Settings → Pages → Build and deployment → Source: "GitHub Actions".
+# Type-checks, lints (ESLint and Clippy), runs the physics and unit tests, builds the two sites (Rust → WebAssembly,
+# then Vite), runs the browser tests on 13 screen sizes, keeps the screenshots, and on every push to main:
+# - deploys the invitation (dist/) to this repository's GitHub Pages (wedding.matteblack.in).
+#   One-time setup: Settings → Pages → Build and deployment → Source: "GitHub Actions".
+# - pushes the announcement (dist-announcement/: only its own built files, never the source) to the main branch
+#   of the repository in the ANNOUNCEMENT_REPO variable (default SreejuZzz/marriage), whose Pages serves it at
+#   marriage.matteblack.in. One-time setup: a fine-grained token with Contents: read and write on that repository
+#   only, saved here as the secret ANNOUNCEMENT_TOKEN; there, Settings → Pages → Deploy from a branch → main / root.
 name: Build, check and deploy
 
 on:
@@ -55,6 +60,15 @@ jobs:
           path: screenshots/
           if-no-files-found: ignore
 
+      - name: Keep the announcement's site
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: announcement
+          path: dist-announcement/
+          include-hidden-files: true
+          if-no-files-found: error
+
       - name: Package dist/ for Pages
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
@@ -78,3 +92,33 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  announcement:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    concurrency:
+      group: announcement
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: announcement
+          path: site
+
+      - name: Push the announcement to its own repository
+        env:
+          TOKEN: ${{ secrets.ANNOUNCEMENT_TOKEN }}
+          REPO: ${{ vars.ANNOUNCEMENT_REPO || 'SreejuZzz/marriage' }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::warning::ANNOUNCEMENT_TOKEN is not set, so marriage.matteblack.in was not updated."
+            exit 0
+          fi
+          cd site
+          git init -q -b main
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Announcement site"
+          # one commit, replaced each time: the repository holds only the current built site
+          git push -q --force "https://x-access-token:${TOKEN}@github.com/${REPO}.git" main
