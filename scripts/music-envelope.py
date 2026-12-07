@@ -3,7 +3,7 @@
 
     python3 scripts/music-envelope.py web/public/music/lovely-piano-song.mp3
 
-Output: the same path with `.env` instead of `.mp3`: bytes [low, mid, high] per frame (0–255, each band
+Output: the same path with `.bin` instead of `.mp3`: bytes [low, mid, high] per frame (0–255, each band
 scaled to its own loudest moment, on a square-root curve so quiet passages still move). Needs ffmpeg and
 numpy; run it again only when the track changes (the result is committed, the build does not need it).
 """
@@ -33,7 +33,7 @@ def main(path: str) -> None:
             out[i, b] = np.sqrt(spectrum[(freqs >= lo) & (freqs < hi)].sum())
     out /= np.maximum(out.max(axis=0), 1e-9)
     data = np.clip(np.sqrt(out) * 255, 0, 255).astype(np.uint8)
-    target = path.rsplit(".", 1)[0] + ".env"
+    target = path.rsplit(".", 1)[0] + ".bin"
     data.tofile(target)
     print(f"{target}: {frames} frames, {data.nbytes} bytes")
 

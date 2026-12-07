@@ -4,7 +4,7 @@ import { Ticker } from "../core/ticker";
 
 const TRACK = "music/lovely-piano-song.mp3";
 /** loudness in three bands, 30 frames a second (scripts/music-envelope.py) */
-const ENVELOPE = "music/lovely-piano-song.env";
+const ENVELOPE = "music/lovely-piano-song.bin";
 const FPS = 30;
 /** a resting bar: a short stub, so the button reads as sound even when quiet */
 const REST = 0.28;
