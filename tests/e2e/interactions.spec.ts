@@ -4,6 +4,28 @@ import { PNG } from "pngjs";
 import { DESKTOP, MAPS_URL, open, PHONE, scrollToId, watchErrors } from "./helpers";
 
 
+type Touch = (type: "touchStart" | "touchMove" | "touchEnd", x: number, y: number) => Promise<void>;
+
+/** Raw touch input (Playwright's own tap cannot drag). */
+async function toucher(page: import("@playwright/test").Page): Promise<Touch> {
+  const cdp = await page.context().newCDPSession(page);
+  return async (type, x, y) => {
+    await cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
+  };
+}
+
+/** Centres of the drops on screen (each drop is a canvas moved into place; spare ones wait off screen). */
+async function visibleDrops(page: import("@playwright/test").Page): Promise<Array<{ x: number; y: number }>> {
+  return page.evaluate(() =>
+    [...document.querySelectorAll<HTMLElement>(".drop")]
+      .filter((c) => !c.style.transform.includes("-9999"))
+      .map((c) => {
+        const r = c.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      }),
+  );
+}
+
 /**
  * Scrolls the whole page and returns every layer that was added or removed on the way. Checked on phones, where
  * a layer appearing on screen flashes (Android paints new layers late). Desktop Chrome culls content a few
@@ -59,27 +81,86 @@ test.describe("phone", () => {
     expect(errors).toEqual([]);
   });
 
-  test("the resting drop appears and can be carried", async ({ page }) => {
+  test("the drop can be carried, and its lens shows the page under it, magnified", async ({ page }) => {
+    const errors = watchErrors(page);
     await open(page);
     await page.waitForFunction(() => document.documentElement.classList.contains("has-drop"), null, { timeout: 8000 });
-    const box = await page.locator("#drop").boundingBox();
-    expect(box).not.toBeNull();
-    if (!box) return;
-    const cx = box.x + box.width / 2;
-    const cy = box.y + box.height / 2;
-    const cdp = await page.context().newCDPSession(page);
-    const touch = async (type: "touchStart" | "touchMove" | "touchEnd", x: number, y: number): Promise<void> => {
-      await cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y }] });
-    };
-    await touch("touchStart", cx, cy);
-    for (let i = 1; i <= 12; i++) {
-      await touch("touchMove", cx - i * 12, cy + i * 4);
+    await scrollToId(page, "invitation", 150);
+    await page.waitForTimeout(400);
+    const touch = await toucher(page);
+    const [drop] = await visibleDrops(page);
+    expect(drop).toBeDefined();
+    if (!drop) return;
+    // carry it over the invitation's statement (it rides 100 px above the finger)
+    const text = await page.locator("#invite-title").boundingBox();
+    if (!text) return;
+    const goal = { x: text.x + text.width * 0.35, y: text.y + text.height * 0.45 };
+    await touch("touchStart", drop.x, drop.y);
+    for (let i = 1; i <= 30; i++) {
+      await touch("touchMove", drop.x + ((goal.x - drop.x) * i) / 30, drop.y + ((goal.y + 100 - drop.y) * i) / 30);
       await page.waitForTimeout(30);
     }
     await touch("touchEnd", 0, 0);
-    await page.waitForTimeout(600);
-    const after = await page.locator("#drop").boundingBox();
-    expect(after && Math.abs(after.x - box.x)).toBeGreaterThan(60);
+    await page.waitForTimeout(800);
+    const [moved] = await visibleDrops(page);
+    // released while still moving, it slides a little before the glass grips it
+    expect(moved && Math.hypot(moved.x - goal.x, moved.y - goal.y)).toBeLessThan(30);
+    // the copy inside the lens is aimed at exactly the page point under the drop's centre
+    const aim = await page.evaluate(() => {
+      const lens = document.querySelector<HTMLElement>(".lens")!;
+      const copy = document.querySelector<HTMLElement>(".lens-page")!;
+      const box = lens.getBoundingClientRect();
+      const m = /translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([\d.]+)\)/.exec(copy.style.transform);
+      if (!m) return null;
+      const [tx, ty, k] = [Number(m[1]), Number(m[2]), Number(m[3])];
+      return { scale: k, x: (box.width / 2 - tx) / k - window.scrollX, y: (box.height / 2 - ty) / k - window.scrollY, cx: box.x + box.width / 2, cy: box.y + box.height / 2 };
+    });
+    expect(aim).not.toBeNull();
+    if (!aim) return;
+    expect(aim.scale).toBeCloseTo(1.8);
+    expect(Math.abs(aim.x - aim.cx)).toBeLessThan(1);
+    expect(Math.abs(aim.y - aim.cy)).toBeLessThan(1);
+    // and it shows that text: dark ink inside the drop
+    const png = PNG.sync.read(await page.screenshot({ clip: { x: aim.cx - 22, y: aim.cy - 22, width: 44, height: 44 } }));
+    let ink = 0;
+    for (let i = 0; i < png.data.length; i += 4) if ((png.data[i] ?? 255) + (png.data[i + 1] ?? 255) + (png.data[i + 2] ?? 255) < 240) ink++;
+    expect(ink / (png.data.length / 4)).toBeGreaterThan(0.04);
+    expect(errors).toEqual([]);
+  });
+
+  test("a hard flick breaks the drop, and drops that touch merge back into one", async ({ page }) => {
+    const errors = watchErrors(page);
+    await open(page);
+    await page.waitForFunction(() => document.documentElement.classList.contains("has-drop"), null, { timeout: 8000 });
+    const touch = await toucher(page);
+    const [drop] = await visibleDrops(page);
+    if (!drop) throw new Error("no drop");
+    await touch("touchStart", drop.x, drop.y);
+    for (let i = 1; i <= 6; i++) {
+      await touch("touchMove", drop.x - i * 3, drop.y + 100 - i * 4);
+      await page.waitForTimeout(16);
+    }
+    // a sharp flick: three big steps with no pause (a real flick is 2000–5000 px/s; this is faster)
+    for (let i = 1; i <= 3; i++) await touch("touchMove", drop.x - 18 - i * 50, drop.y + 76 - i * 190);
+    await touch("touchEnd", 0, 0);
+    await page.waitForTimeout(1200);
+    expect((await visibleDrops(page)).length).toBeGreaterThan(1);
+    // carry the drops onto each other until one is left
+    for (let k = 0; k < 6; k++) {
+      const all = await visibleDrops(page);
+      if (all.length < 2) break;
+      const [a, b] = all;
+      if (!a || !b) break;
+      await touch("touchStart", a.x, a.y);
+      for (let i = 1; i <= 25; i++) {
+        await touch("touchMove", a.x + ((b.x - a.x) * i) / 25, a.y + ((b.y + 100 - a.y) * i) / 25);
+        await page.waitForTimeout(30);
+      }
+      await touch("touchEnd", 0, 0);
+      await page.waitForTimeout(600);
+    }
+    expect((await visibleDrops(page)).length).toBe(1);
+    expect(errors).toEqual([]);
   });
 
   test("the couple merge is one-way and then takes no scroll at all", async ({ page }) => {
@@ -140,12 +221,12 @@ test.describe("phone", () => {
 
   test("the dock's droplet follows the section on screen and its links scroll there", async ({ page }) => {
     await open(page);
-    await page.locator('.dock-row:not(.dock-inverse) a[href="#programme"]').tap();
+    await page.locator('#dock .dock-row:not(.dock-inverse) a[href="#programme"]').tap();
     await page.waitForTimeout(2500);
     const top = await page.evaluate(() => document.getElementById("programme")!.getBoundingClientRect().top);
     expect(Math.abs(top - 96)).toBeLessThan(4);
     const pill = await page.locator("#dock-pill").boundingBox();
-    const link = await page.locator('.dock-row:not(.dock-inverse) a[href="#programme"]').boundingBox();
+    const link = await page.locator('#dock .dock-row:not(.dock-inverse) a[href="#programme"]').boundingBox();
     expect(pill && link && Math.abs(pill.x + pill.width / 2 - (link.x + link.width / 2))).toBeLessThan(3);
   });
 });
@@ -167,7 +248,7 @@ test.describe("desktop", () => {
     await open(page);
     await scrollToId(page, "moments", 20);
     await page.waitForTimeout(2500);
-    const print = page.locator(".print").nth(10);
+    const print = page.locator("#desk .print").nth(10);
     const a = await print.boundingBox();
     expect(a).not.toBeNull();
     if (!a) return;
@@ -179,7 +260,7 @@ test.describe("desktop", () => {
     const b = await print.boundingBox();
     expect(b && Math.abs(b.x - a.x)).toBeGreaterThan(80);
     // a click opens the full photo; Escape closes it
-    const c = await page.locator(".print").nth(0).boundingBox();
+    const c = await page.locator("#desk .print").nth(0).boundingBox();
     if (!c) return;
     await page.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
     await expect(page.locator("#lightbox")).toBeVisible();

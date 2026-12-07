@@ -11,6 +11,7 @@ pub mod buoy;
 pub mod drop;
 pub mod math;
 pub mod petals;
+pub mod pond;
 pub mod scroll;
 pub mod spring;
 pub mod table;
@@ -25,9 +26,11 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
 
 static mut SPRINGS: spring::Springs = spring::Springs::new();
 static mut SCROLL: scroll::Scroll = scroll::Scroll::new();
-/// two drops: 0 is the one on the page, 1 is the loader's (so the two never share a state)
-static mut DROPS: [drop::Drop; 2] = [drop::Drop::new(), drop::Drop::new()];
-static mut DROP_STATES: [[f32; 6]; 2] = [[0.0; 6]; 2];
+/// the loader's drop
+static mut DROP: drop::Drop = drop::Drop::new();
+static mut DROP_STATE: [f32; 6] = [0.0; 6];
+/// the drops on the page's glass
+static mut POND: pond::Pond = pond::Pond::new();
 static mut BUOYS: buoy::Buoys = buoy::Buoys::new();
 static mut PETALS: petals::Petals = petals::Petals::new();
 static mut TABLE: table::Table = table::Table::new();
@@ -40,13 +43,14 @@ fn springs() -> &'static mut spring::Springs {
 fn scroll() -> &'static mut scroll::Scroll {
     unsafe { &mut *addr_of_mut!(SCROLL) }
 }
-fn drop_world(i: u32) -> &'static mut drop::Drop {
-    let drops = unsafe { &mut *addr_of_mut!(DROPS) };
-    &mut drops[(i as usize).min(1)]
+fn drop_world() -> &'static mut drop::Drop {
+    unsafe { &mut *addr_of_mut!(DROP) }
 }
-fn drop_state(i: u32) -> &'static mut [f32; 6] {
-    let states = unsafe { &mut *addr_of_mut!(DROP_STATES) };
-    &mut states[(i as usize).min(1)]
+fn drop_state() -> &'static mut [f32; 6] {
+    unsafe { &mut *addr_of_mut!(DROP_STATE) }
+}
+fn pond() -> &'static mut pond::Pond {
+    unsafe { &mut *addr_of_mut!(POND) }
 }
 fn buoys() -> &'static mut buoy::Buoys {
     unsafe { &mut *addr_of_mut!(BUOYS) }
@@ -123,82 +127,126 @@ pub extern "C" fn scroll_accel() -> f32 {
     scroll().accel
 }
 
-/* ---------- the water drop ---------- */
+/* ---------- the loader's drop ---------- */
 #[no_mangle]
-pub extern "C" fn drop_init(i: u32, radius: f32, x: f32, y: f32) {
-    let d = drop_world(i);
+pub extern "C" fn drop_init(radius: f32, x: f32, y: f32) {
+    let d = drop_world();
     d.radius = radius;
     d.place(x, y);
 }
-/// The carrying spring (1/s², 1/s) and how much the surface wobbles.
+/// The carrying spring (1/s², 1/s) and how much the surface answers acceleration.
 #[no_mangle]
-pub extern "C" fn drop_spring(i: u32, k: f32, c: f32, wobble: f32) {
-    let d = drop_world(i);
+pub extern "C" fn drop_spring(k: f32, c: f32, wobble: f32) {
+    let d = drop_world();
     d.k = k;
     d.c = c;
     d.wobble = wobble;
 }
 #[no_mangle]
-pub extern "C" fn drop_radius(i: u32, r: f32) {
-    drop_world(i).radius = r.max(1.0);
+pub extern "C" fn drop_radius(r: f32) {
+    drop_world().radius = r.max(1.0);
 }
 #[no_mangle]
-pub extern "C" fn drop_screen(i: u32, w: f32, h: f32) {
-    let d = drop_world(i);
-    d.width = w;
-    d.height = h;
-}
-#[no_mangle]
-pub extern "C" fn drop_hold(i: u32, held: u32, tx: f32, ty: f32) {
-    let d = drop_world(i);
-    d.held = held != 0;
+pub extern "C" fn drop_target(tx: f32, ty: f32) {
+    let d = drop_world();
     d.tx = tx;
     d.ty = ty;
 }
 #[no_mangle]
-pub extern "C" fn drop_place(i: u32, x: f32, y: f32) {
-    drop_world(i).place(x, y)
+pub extern "C" fn drop_jiggle(amount: f32, angle: f32) {
+    let d = drop_world();
+    d.surface.jiggle(d.radius, amount, angle);
 }
 #[no_mangle]
-pub extern "C" fn drop_tilt(i: u32, x: f32, y: f32) {
-    let d = drop_world(i);
-    d.tilt_x = x;
-    d.tilt_y = y;
-}
-#[no_mangle]
-pub extern "C" fn drop_frame_accel(i: u32, ax: f32, ay: f32) {
-    let d = drop_world(i);
-    d.frame_ax = ax;
-    d.frame_ay = ay;
-}
-#[no_mangle]
-pub extern "C" fn drop_jiggle(i: u32, amount: f32, angle: f32) {
-    drop_world(i).jiggle(amount, angle)
-}
-/// Returns 1 while the drop moves or wobbles.
-#[no_mangle]
-pub extern "C" fn drop_step(i: u32, dt: f32) -> u32 {
-    let d = drop_world(i);
+pub extern "C" fn drop_step(dt: f32) {
+    let d = drop_world();
     d.step(dt);
-    let still = d.is_still();
-    if still {
-        d.calm();
-    }
-    let s = drop_state(i);
-    *s = [d.x, d.y, d.vx, d.vy, d.stretch, d.radius];
-    (!still) as u32
+    *drop_state() = [d.x, d.y, d.vx, d.vy, d.surface.stretch, d.radius];
 }
 #[no_mangle]
-pub extern "C" fn drop_state_ptr(i: u32) -> *const f32 {
-    drop_state(i).as_ptr()
+pub extern "C" fn drop_state_ptr() -> *const f32 {
+    drop_state().as_ptr()
 }
 #[no_mangle]
-pub extern "C" fn drop_outline_ptr(i: u32) -> *const f32 {
-    drop_world(i).outline.as_ptr()
+pub extern "C" fn drop_outline_ptr() -> *const f32 {
+    drop_world().surface.outline.as_ptr()
 }
 #[no_mangle]
 pub extern "C" fn drop_outline_len() -> u32 {
     drop::OUTLINE as u32
+}
+
+/* ---------- the drops on the glass ---------- */
+#[no_mangle]
+pub extern "C" fn pond_reset(x: f32, y: f32, r: f32) {
+    pond().reset(x, y, r)
+}
+#[no_mangle]
+pub extern "C" fn pond_screen(w: f32, h: f32) {
+    let p = pond();
+    p.width = w;
+    p.height = h;
+}
+/// Tilt as the sines of the glass's slope along x and y.
+#[no_mangle]
+pub extern "C" fn pond_tilt(x: f32, y: f32) {
+    pond().tilt = (x, y);
+}
+#[no_mangle]
+pub extern "C" fn pond_frame_accel(ax: f32, ay: f32) {
+    pond().frame_accel = (ax, ay);
+}
+/// The spring that carries a held drop (1/s², 1/s).
+#[no_mangle]
+pub extern "C" fn pond_spring(k: f32, c: f32) {
+    let p = pond();
+    p.k = k;
+    p.c = c;
+}
+#[no_mangle]
+pub extern "C" fn pond_hit(x: f32, y: f32, slop: f32) -> i32 {
+    pond().hit(x, y, slop)
+}
+#[no_mangle]
+pub extern "C" fn pond_largest() -> i32 {
+    pond().largest()
+}
+#[no_mangle]
+pub extern "C" fn pond_grab(id: u32, tx: f32, ty: f32) {
+    pond().grab(id as usize, tx, ty)
+}
+#[no_mangle]
+pub extern "C" fn pond_target(tx: f32, ty: f32) {
+    pond().target = (tx, ty);
+}
+#[no_mangle]
+pub extern "C" fn pond_release() {
+    pond().release()
+}
+#[no_mangle]
+pub extern "C" fn pond_place(id: u32, x: f32, y: f32) {
+    pond().place(id as usize, x, y)
+}
+#[no_mangle]
+pub extern "C" fn pond_jiggle(id: u32, amount: f32, angle: f32) {
+    pond().jiggle(id as usize, amount, angle)
+}
+/// Returns how many drops are moving (sliding, carried or still wobbling).
+#[no_mangle]
+pub extern "C" fn pond_step(dt: f32) -> u32 {
+    pond().step(dt) as u32
+}
+#[no_mangle]
+pub extern "C" fn pond_out_ptr() -> *const f32 {
+    pond().out.as_ptr()
+}
+#[no_mangle]
+pub extern "C" fn pond_outlines_ptr() -> *const f32 {
+    pond().outlines.as_ptr()
+}
+#[no_mangle]
+pub extern "C" fn pond_capacity() -> u32 {
+    pond::MAX_DROPS as u32
 }
 
 /* ---------- floating orbs ---------- */

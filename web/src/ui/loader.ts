@@ -16,8 +16,6 @@ import { paintDrop, tracePath } from "./drawdrop";
 type Phase = "gather" | "merge" | "fly" | "open";
 
 const MIN_GATHER = 0.9;
-/** the loader's own drop in the physics engine (the page's resting drop is 0) */
-const LOADER_DROP = 1;
 const PAPER = "#F7F6F2";
 
 interface Bead {
@@ -89,8 +87,8 @@ export function runLoader(tasks: Array<Promise<unknown>>, motion: boolean): Prom
   let textBox = { left: 0, top: 0 };
   let resolveShown: () => void = () => {};
   const shown = new Promise<void>((r) => (resolveShown = r));
-  const outline = physics.view(physics.api.drop_outline_ptr(LOADER_DROP), physics.api.drop_outline_len());
-  const state = physics.view(physics.api.drop_state_ptr(LOADER_DROP), 6);
+  const outline = physics.view(physics.api.drop_outline_ptr(), physics.api.drop_outline_len());
+  const state = physics.view(physics.api.drop_state_ptr(), 6);
   const ellipse = new Float32Array(48);
 
   const job = Ticker.add({
@@ -140,18 +138,17 @@ export function runLoader(tasks: Array<Promise<unknown>>, motion: boolean): Prom
           phaseClock = 0;
           const rr = Math.hypot(beads[0].r.x, beads[1].r.x);
           const mx = cx + (beads[0].x.x + beads[1].x.x) / 2;
-          physics.api.drop_screen(LOADER_DROP, w, h);
-          physics.api.drop_init(LOADER_DROP, rr, mx, cy);
+          physics.api.drop_init(rr, mx, cy);
           // a soft flight (ζ = 0.85) and a gentle surface: it swells and sways, it doesn't splash
-          physics.api.drop_spring(LOADER_DROP, 70, 2 * 0.85 * Math.sqrt(70), 0.3);
-          physics.api.drop_hold(LOADER_DROP, 1, mx, cy);
-          physics.api.drop_jiggle(LOADER_DROP, 0.22, 0); // two lobes, along the line they met on
+          physics.api.drop_spring(70, 2 * 0.85 * Math.sqrt(70), 0.3);
+          physics.api.drop_target(mx, cy);
+          physics.api.drop_jiggle(0.22, 0); // two lobes, along the line they met on
           grow.set(rr);
         }
         return;
       }
 
-      physics.api.drop_step(LOADER_DROP, dt);
+      physics.api.drop_step(dt);
       const x = state[0] ?? cx;
       const y = state[1] ?? cy;
       const radius = state[5] ?? r0;
@@ -161,14 +158,14 @@ export function runLoader(tasks: Array<Promise<unknown>>, motion: boolean): Prom
         if (phaseClock > 0.45) {
           phase = "fly";
           phaseClock = 0;
-          physics.api.drop_hold(LOADER_DROP, 1, tx, ty);
+          physics.api.drop_target(tx, ty);
           grow.target = photoR;
         }
         return;
       }
 
       if (phase === "fly") {
-        physics.api.drop_radius(LOADER_DROP, Math.max(1, grow.x));
+        physics.api.drop_radius(Math.max(1, grow.x));
         drawWindowDrop(x, y, radius, true);
         const arrived = Math.hypot(x - tx, y - ty) < 2 && Math.abs(grow.x - photoR) < 2;
         if (arrived || phaseClock > 1.4) {

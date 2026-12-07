@@ -34,6 +34,12 @@ let readyResolve: (ok: boolean) => void = () => {};
 
 /** The page's water. Coordinates are viewport pixels. Calls before the water exists are simply dropped. */
 export const Water = {
+  /**
+   * What the water last drew, for things that show it magnified (the drops): the canvas, a counter that
+   * goes up each time it is redrawn (the drawing buffer is only readable in the frame it was drawn), and the
+   * CSS size it covers.
+   */
+  view: { canvas: null as HTMLCanvasElement | null, frame: 0, cssW: 1, cssH: 1 },
   ready: new Promise<boolean>((r) => (readyResolve = r)),
   /** Pushes the water (px/s) and drops paint, as a Gaussian of `radiusPx`. */
   splat(x: number, y: number, vx: number, vy: number, paint: Paint, radiusPx: number): void {
@@ -58,6 +64,7 @@ export function initWater(canvas: HTMLCanvasElement): void {
     return;
   }
   alive = true;
+  Water.view.canvas = canvas;
 
   let cssW = 0;
   let cssH = 0;
@@ -68,6 +75,8 @@ export function initWater(canvas: HTMLCanvasElement): void {
     if (w === cssW && Math.abs(h - cssH) < 120 && cssW) return;
     cssW = w;
     cssH = h;
+    Water.view.cssW = w;
+    Water.view.cssH = h;
     canvas.width = Math.max(2, Math.round(w * drawScale));
     canvas.height = Math.max(2, Math.round(h * drawScale));
     fluid.allocate(w, h);
@@ -179,6 +188,7 @@ export function initWater(canvas: HTMLCanvasElement): void {
         fluid.step(dt, [Motion.x * g, -Motion.y * g]);
       }
       fluid.render(PAPER);
+      Water.view.frame++;
       if (firstFrame) {
         firstFrame = false;
         readyResolve(true);

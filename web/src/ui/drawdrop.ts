@@ -25,18 +25,27 @@ export function paintDrop(ctx: CanvasRenderingContext2D, cx: number, cy: number,
   ctx.save();
   ctx.globalAlpha = alpha;
 
-  // shadow on the surface below, cast away from the light, with the caustic inside it
+  // the shadow it casts on the glass, away from the light: outside the drop only, so it never veils what the
+  // drop shows (the bright caustic is the light the drop focuses, just past its far edge)
   const sx = cx + r * 0.22;
   const sy = cy + r * 0.3;
-  const shadow = ctx.createRadialGradient(sx, sy, r * 0.2, sx, sy, r * 1.25);
-  shadow.addColorStop(0, "rgba(255,255,255,0.55)");
-  shadow.addColorStop(0.42, "rgba(255,255,255,0.12)");
-  shadow.addColorStop(0.7, "rgba(0,0,0,0.13)");
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(cx - r * 3, cy - r * 3, r * 6, r * 6);
+  tracePath(ctx, cx, cy, outline);
+  ctx.clip("evenodd");
+  const shadow = ctx.createRadialGradient(sx, sy, r * 0.6, sx, sy, r * 1.3);
+  shadow.addColorStop(0, "rgba(0,0,0,0.16)");
+  shadow.addColorStop(0.55, "rgba(0,0,0,0.10)");
   shadow.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = shadow;
-  ctx.beginPath();
-  ctx.arc(sx, sy, r * 1.25, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.fillRect(cx - r * 3, cy - r * 3, r * 6, r * 6);
+  const caustic = ctx.createRadialGradient(cx + r * 0.55, cy + r * 0.72, 0, cx + r * 0.55, cy + r * 0.72, r * 0.5);
+  caustic.addColorStop(0, "rgba(255,255,255,0.5)");
+  caustic.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = caustic;
+  ctx.fillRect(cx - r * 3, cy - r * 3, r * 6, r * 6);
+  ctx.restore();
 
   tracePath(ctx, cx, cy, outline);
   ctx.save();
@@ -54,8 +63,8 @@ export function paintDrop(ctx: CanvasRenderingContext2D, cx: number, cy: number,
   ctx.fillStyle = rim;
   ctx.fillRect(cx - r * 2, cy - r * 2, r * 4, r * 4);
   // bright crescent opposite the light: light that went through the drop
-  const cres = ctx.createRadialGradient(cx + r * 0.42, cy + r * 0.48, 0, cx + r * 0.42, cy + r * 0.48, r * 0.75);
-  cres.addColorStop(0, "rgba(255,255,255,0.55)");
+  const cres = ctx.createRadialGradient(cx + r * 0.5, cy + r * 0.56, 0, cx + r * 0.5, cy + r * 0.56, r * 0.55);
+  cres.addColorStop(0, "rgba(255,255,255,0.32)");
   cres.addColorStop(1, "rgba(255,255,255,0)");
   ctx.fillStyle = cres;
   ctx.fillRect(cx - r * 2, cy - r * 2, r * 4, r * 4);

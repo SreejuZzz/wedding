@@ -8,13 +8,14 @@ import { physics } from "./core/physics";
 import { initWater, Water } from "./water";
 import { initCountdown } from "./ui/countdown";
 import { initCouple } from "./ui/couple";
-import { initDrop } from "./ui/drop";
+import { initDrops } from "./ui/drops";
 import { initBuoys, initNames, initOrb } from "./ui/hero";
 import { initLight } from "./ui/light";
 import { initLightbox } from "./ui/lightbox";
 import { runLoader } from "./ui/loader";
 import { initMarquee } from "./ui/marquee";
 import { initAnchorScroll, initDock, initTopBar } from "./ui/nav";
+import { initOverlay } from "./ui/overlay";
 import { initPetals } from "./ui/petals";
 import { initPlates } from "./ui/plates";
 import { initProgramme } from "./ui/programme";
@@ -71,8 +72,10 @@ async function boot(): Promise<void> {
     });
   }
 
-  // the drop is set up under the loader, so its layer exists before anything is on screen
-  if (motion) guard("drop", initDrop);
+  // the drops and their lens are set up under the loader, so their layers exist before anything is on screen
+  if (motion) guard("drops", initDrops);
+  // the overlay draws last each frame, after the petals and the drops have moved
+  guard("overlay", initOverlay);
   await guard("loader", () => runLoader(tasks, motion));
   if (!Page.shown.done) Page.shown.resolve();
 }

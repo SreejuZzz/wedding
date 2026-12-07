@@ -43,7 +43,7 @@ for (const size of SIZES) {
     // no text may be clipped by its own box (headings and buttons fit their containers)
     const clipped = await page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>("h1, h2, h3, .btn, .label, .fact b, .prog-body p")]
-        .filter((el) => !el.classList.contains("sr-only") && el.offsetParent !== null && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow !== "visible")
+        .filter((el) => !el.classList.contains("sr-only") && !el.closest(".lens") && el.offsetParent !== null && el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow !== "visible")
         .map((el) => el.textContent.trim().slice(0, 40)),
     );
     expect(clipped).toEqual([]);
