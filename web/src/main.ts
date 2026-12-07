@@ -30,6 +30,9 @@ declare global {
 }
 window.wedBoot = true;
 
+/** Whether this page has the element (the announcement page has no venue, programme or blessings). */
+const has = (id: string): boolean => document.getElementById(id) !== null;
+
 const within = <T>(p: Promise<T>, ms: number): Promise<T | undefined> => Promise.race([p, new Promise<undefined>((r) => window.setTimeout(r, ms))]);
 
 async function boot(): Promise<void> {
@@ -50,14 +53,14 @@ async function boot(): Promise<void> {
 
   guard("names", () => initNames(motion));
   const open = guard("lightbox", () => initLightbox(motion)) ?? (() => undefined);
-  guard("venue", () => initVenue(motion));
+  if (has("qr-card")) guard("venue", () => initVenue(motion));
   // these have still versions that need no physics
   guard("countdown", () => initCountdown(motion));
   guard("couple", () => initCouple(motion));
   guard("table", () => initTable(open, motion));
-  guard("petals", () => initPetals(motion));
+  if (has("bless-btn")) guard("petals", () => initPetals(motion));
   if (ready) {
-    guard("programme", () => initProgramme(motion));
+    if (has("programme-panel")) guard("programme", () => initProgramme(motion));
     guard("anchors", initAnchorScroll);
     guard("dock", initDock);
   }

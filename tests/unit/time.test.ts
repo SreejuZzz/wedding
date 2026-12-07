@@ -19,7 +19,7 @@ describe("countdown", () => {
     expect(countdown(WEDDING_START - 1000)).toEqual({ kind: "before", days: 0, hours: 0, minutes: 0, seconds: 1 });
   });
   it("says today during the wedding and married after it", () => {
-    expect(countdown(WEDDING_START)).toEqual({ kind: "today", text: "Today, at Enchanted Woods." });
+    expect(countdown(WEDDING_START)).toEqual({ kind: "today", text: "Today is the day." });
     expect(countdown(WEDDING_END - 1)).toMatchObject({ kind: "today" });
     expect(countdown(WEDDING_END)).toEqual({ kind: "after", text: "Married on 10 January 2027." });
   });

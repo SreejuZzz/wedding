@@ -9,7 +9,8 @@ export type Countdown =
 
 export function countdown(now: number): Countdown {
   if (now >= WEDDING_END) return { kind: "after", text: "Married on 10 January 2027." };
-  if (now >= WEDDING_START) return { kind: "today", text: "Today, at Enchanted Woods." };
+  // each page may word these itself (`data-today`, `data-after` on #count-done): the venue stays out of the code
+  if (now >= WEDDING_START) return { kind: "today", text: "Today is the day." };
   const total = Math.floor((WEDDING_START - now) / 1000);
   return {
     kind: "before",

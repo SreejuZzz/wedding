@@ -6,9 +6,25 @@ https://enchantedwoodsresort.in/). Exact map pin: https://maps.app.goo.gl/kFsiCW
 
 Rebuilt from scratch on 3 Dec 2026: physics in **Rust → WebAssembly**, page in **TypeScript + Vite**.
 
+## Two pages (7 Dec)
+
+- **Invitation** `web/index.html` → the site's main address: everything below.
+- **Announcement** `web/with-love.html` → `…/with-love.html` (GitHub Pages also serves `…/with-love`), for the people the
+  couple is not inviting ("just share the joy", English only, no Malayalam): names, "are getting married", the day (Sunday,
+  10 January 2027), countdown, the couple story, the table of prints, music and the water drop, a closing "Your love and
+  blessings mean the world to us." **It must never carry where or when exactly, or lead to the invitation:** no venue, map,
+  QR, programme, time of day, calendar link or blessings shower; every link is in-page (`#…`); `noindex`. The shared JS and CSS
+  are built once for both pages, so **no venue text in code**: page-specific words live in each page's HTML (e.g. the countdown's
+  "Today, at Enchanted Woods." is `data-today` on the invitation's `#count-done`). `tests/e2e/announcement.spec.ts` scans the
+  announcement HTML, every asset it loads and its visible text for the venue, address, map/calendar links and the times.
+  Modules start only if their section exists (`has()` in `main.ts`); the dock reads its sections from its own links
+  (`--links` sizes the droplet).
+- Caveat told to the couple: whoever has the announcement link can strip `with-love.html` and reach the invitation at the
+  main address. Swapping them (invitation at a hard-to-guess path) would change the invitation's link.
+
 ## Layout of this repo
 
-- `web/index.html` — all content. Placeholders `{{MAPS_URL}}`, `{{MAPS_URL_ENCODED}}`, `{{QR_SVG}}`, `{{ML_TEXT}}` are filled
+- `web/index.html` — all of the invitation's content (`web/with-love.html`: the announcement, see above). Placeholders `{{MAPS_URL}}`, `{{MAPS_URL_ENCODED}}`, `{{QR_SVG}}`, `{{ML_TEXT}}` are filled
   by the Vite plugin in `vite.config.ts` (QR as inline SVG from `qrcode`; `ML_TEXT` = every character of the `lang="ml"` text, so
   the Manjari request carries only those glyphs). The plugin also makes `web/public/photos/thumb/*.jpg` (520 px, `sharp`, only
   when the source changed; `sources.json` keeps hashes) and fails the build on any missing photo.
@@ -29,7 +45,7 @@ Rebuilt from scratch on 3 Dec 2026: physics in **Rust → WebAssembly**, page in
   rebuilds `core` with `-Zbuild-std` (needs the Rust sources; that is how the offline sandbox builds).
 - `scripts/music-envelope.py` — the music's loudness in three bands for the sound button (ffmpeg + numpy; run once per track).
 - `scripts/perf.mjs` — scrolls with real gestures and prints frame-time percentiles (`PHONE=1` = 390×844 at 4× CPU; `HEADED=1` real GPU).
-- `tests/unit/` (Vitest), `tests/e2e/` (Playwright: 13 screen sizes, QR decode, QR lift, drop carrying + lens, flick-split (no new layer, every piece a lens) + merge, tilt slides the drop and moves its glint,
+- `tests/unit/` (Vitest), `tests/e2e/` (Playwright: 13 screen sizes (5 for the announcement), the announcement's privacy, QR decode, QR lift, drop carrying + lens, flick-split (no new layer, every piece a lens) + merge, tilt slides the drop and moves its glint,
   music (first tap, pause stays), couple collapse,
   no new layer on the petal shower, dock, table drag/lightbox/toss, reduced motion). Screenshots go to `screenshots/`.
 - `dist/` — the deployable site (generated; not committed). `.github/workflows/site.yml` runs `npm run check` and deploys `dist/`.

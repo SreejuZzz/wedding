@@ -19,8 +19,8 @@ export function watchErrors(page: Page): string[] {
 }
 
 /** Opens the page and waits for the loader to finish. */
-export async function open(page: Page): Promise<void> {
-  await page.goto("/");
+export async function open(page: Page, path = "/"): Promise<void> {
+  await page.goto(path);
   await page.waitForFunction(() => !document.getElementById("loader"), null, { timeout: 30_000 });
 }
 

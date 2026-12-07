@@ -19,10 +19,15 @@ const SIZES = [
   { name: "desktop-2560", width: 2560, height: 1440, touch: false },
 ] as const;
 
-const SECTIONS = ["top", "invitation", "couple", "programme", "moments", "venue", "finale"] as const;
+/** The invitation, and the announcement for the people who are not invited (a few sizes: same layout code). */
+const PAGES = [
+  { name: "", path: "/", sections: ["top", "invitation", "couple", "programme", "moments", "venue", "finale"], sizes: SIZES.map((s) => s.name) },
+  { name: "announcement ", path: "/with-love.html", sections: ["top", "news", "couple", "moments", "finale"], sizes: ["phone-390", "phone-360", "landscape-844", "tablet-768", "laptop-1366"] },
+] as const;
 
-for (const size of SIZES) {
-  test(`${size.name}: loads cleanly, fits the screen, every section renders`, async ({ browser }) => {
+for (const { name: pageName, path, sections, sizes } of PAGES)
+for (const size of SIZES.filter((s) => (sizes as readonly string[]).includes(s.name))) {
+  test(`${pageName}${size.name}: loads cleanly, fits the screen, every section renders`, async ({ browser }) => {
     const context = await browser.newContext({
       viewport: { width: size.width, height: size.height },
       deviceScaleFactor: size.touch ? 2 : 1,
@@ -31,14 +36,14 @@ for (const size of SIZES) {
     });
     const page = await context.newPage();
     const errors = watchErrors(page);
-    await open(page);
+    await open(page, path);
     mkdirSync("screenshots", { recursive: true });
-    for (const [i, id] of SECTIONS.entries()) {
+    for (const [i, id] of sections.entries()) {
       await scrollToId(page, id, id === "top" ? 0 : 16);
       await page.waitForTimeout(id === "moments" ? 1800 : 500);
       // nothing may stick out sideways, at any point of the page
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBe(0);
-      await page.screenshot({ path: `screenshots/${size.name}-${i}-${id}.png` });
+      await page.screenshot({ path: `screenshots/${pageName ? "with-love-" : ""}${size.name}-${i}-${id}.png` });
     }
     // no text may be clipped by its own box (headings and buttons fit their containers)
     const clipped = await page.evaluate(() =>

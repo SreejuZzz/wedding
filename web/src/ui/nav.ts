@@ -3,7 +3,6 @@ import { Geometry } from "../core/geometry";
 import { Spring } from "../core/physics";
 import { Frame, Ticker } from "../core/ticker";
 
-const SECTIONS = ["invitation", "couple", "programme", "moments", "venue"] as const;
 /** the droplet's leading and trailing edge stiffness (1/s²), each critically damped */
 const LEAD = 420;
 const TRAIL = 140;
@@ -40,12 +39,15 @@ export function initDock(): void {
   const dock = $("dock");
   const pill = $("dock-pill");
   const inverse = $("dock-inverse");
-  const sections = SECTIONS.map((id) => Geometry.track($(id)));
+  // the sections are whatever the dock links to (each page has its own)
+  const links = [...dock.querySelectorAll<HTMLAnchorElement>(".dock-row:not(.dock-inverse) a")];
+  const sections = links.map((a) => Geometry.track($(a.hash.slice(1))));
+  dock.style.setProperty("--links", String(links.length));
   let on = false;
   media("(max-width: 860px) and (min-height: 501px)", (m) => (on = m));
   let cell = 0;
   new ResizeObserver(() => {
-    cell = (dock.clientWidth - 12) / SECTIONS.length;
+    cell = (dock.clientWidth - 12) / sections.length;
   }).observe(dock);
   const left = Spring.critical(260, 0, 0.05);
   const right = Spring.critical(260, 0, 0.05);
@@ -90,7 +92,7 @@ export function initDock(): void {
         pill.style.opacity = o;
         lastO = o;
       }
-      const total = cell * SECTIONS.length;
+      const total = cell * sections.length;
       const clip = shown.x < 0.5 ? "inset(0 100% 0 0)" : `inset(0 ${(total - right.x).toFixed(1)}px 0 ${left.x.toFixed(1)}px round 999px)`;
       if (clip !== lastClip) {
         inverse.style.clipPath = clip;

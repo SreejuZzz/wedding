@@ -10,6 +10,11 @@ export const MAPS_URL = "https://maps.app.goo.gl/kFsiCWWuwiRurToF9";
 
 const WEB = join(import.meta.dirname, "web");
 const PUBLIC = join(WEB, "public");
+/**
+ * Two pages, one design: the invitation (index.html) and, for the people who are not invited, the
+ * announcement (with-love.html: no venue, map, programme or calendar, and nothing linking to the invitation).
+ */
+export const PAGES = ["index.html", "with-love.html"] as const;
 
 /** Every character of the Malayalam text on the page, so the font request carries only those glyphs. */
 export function malayalamText(html: string): string {
@@ -41,14 +46,18 @@ function weddingPage(): Plugin {
   return {
     name: "wedding-page",
     async buildStart() {
-      const html = readFileSync(join(WEB, "index.html"), "utf8");
-      for (const m of html.matchAll(/(?:src|data-full)="(photos\/[\w/.-]+)"/g)) {
-        const path = m[1] as string;
-        if (!path.includes("/thumb/") && !existsSync(join(PUBLIC, path))) throw new Error(`missing photo: ${path}`);
+      for (const page of PAGES) {
+        const html = readFileSync(join(WEB, page), "utf8");
+        for (const m of html.matchAll(/(?:src|data-full)="(photos\/[\w/.-]+)"/g)) {
+          const path = m[1] as string;
+          if (!path.includes("/thumb/") && !existsSync(join(PUBLIC, path))) throw new Error(`missing photo: ${path}`);
+        }
+        await makeThumbs(html);
       }
-      await makeThumbs(html);
     },
     async transformIndexHtml(html) {
+      // only the invitation carries the venue
+      if (!html.includes("{{")) return html;
       const qr = await QRCode.toString(MAPS_URL, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#000000", light: "#ffffff" } });
       return html
         .replaceAll("{{MAPS_URL}}", MAPS_URL)
@@ -71,6 +80,7 @@ export default defineConfig({
     assetsInlineLimit: 0,
     modulePreload: { polyfill: false },
     reportCompressedSize: false,
+    rolldownOptions: { input: Object.fromEntries(PAGES.map((p) => [p.replace(".html", ""), join(WEB, p)])) },
   },
   server: { port: 5173 },
   preview: { port: 8000 },

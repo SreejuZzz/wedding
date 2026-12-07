@@ -61,7 +61,7 @@ export function initCountdown(motion: boolean): void {
     if (c.kind !== "before") {
       odometer.hidden = true;
       done.hidden = false;
-      done.textContent = c.text;
+      done.textContent = done.dataset[c.kind] ?? c.text;
       return;
     }
     set("days", c.days);
