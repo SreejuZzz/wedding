@@ -9,24 +9,26 @@ Rebuilt from scratch on 3 Dec 2026: physics in **Rust → WebAssembly**, page in
 ## Two sites (7 Dec)
 
 - **Invitation** `web/index.html` → https://wedding.matteblack.in (this repo's GitHub Pages): everything below.
-- **Announcement** `web/with-love.html` → https://marriage.matteblack.in, a separate site, for the people the
+- **Announcement** `web/with-love.html` → https://sreejuzzz.github.io/Wed/, a separate site, for the people the
   couple is not inviting ("just share the joy", English only, no Malayalam): names, "are getting married", the day (Sunday,
   10 January 2027), countdown, the couple story, the table of prints, music and the water drop, a closing "Your love and
   blessings mean the world to us." **It must never carry where or when exactly, or lead to the invitation:** no venue, map,
   QR, programme, time of day, calendar link or blessings shower; every link is in-page (`#…`); `noindex`. The two sites are
   built separately from the same source (`vite build` → `dist/`, `vite build --mode announcement` → `dist-announcement/`, where
-  `with-love.html` becomes `index.html`; `SITES` in `vite.config.ts`, each writes its `CNAME`), so neither site contains the
+  `with-love.html` becomes `index.html`; `SITES` in `vite.config.ts`: the invitation writes its `CNAME`, the announcement has
+  no custom domain and ships `deploy/announcement-pages.yml` as `.github/workflows/pages.yml`), so neither site contains the
   other's page. The JS and CSS are shared source, so **no venue text in code**: page-specific words live in each page's HTML (e.g. the countdown's
   "Today, at Enchanted Woods." is `data-today` on the invitation's `#count-done`). `tests/e2e/announcement.spec.ts` scans the
   announcement HTML, every asset it loads, its visible text and every text file in `dist-announcement/` for the venue, address,
   map/calendar links and the times, and checks `dist/` has no `with-love.html`.
   Modules start only if their section exists (`has()` in `main.ts`); the dock reads its sections from its own links
   (`--links` sizes the droplet).
-- Deploy: the `announcement` job in `site.yml` force-pushes `dist-announcement/` (built files only, never the source) as one
-  commit to `main` of `SreejuZzz/Wed` (variable `ANNOUNCEMENT_REPO`), whose Pages deploys that branch, using the secret
-  `ANNOUNCEMENT_TOKEN` (fine-grained, Contents read/write on that repo only); without the secret it warns and skips.
-  DNS: `marriage` CNAME → `sreejuzzz.github.io`. The old `wedding.matteblack.in/with-love.html` was removed on purpose.
-- Caveat told to the couple: the two links are only as separate as their names; someone could guess `wedding.matteblack.in`.
+- Deploy: the `announcement` job in `site.yml` force-pushes `dist-announcement/` (built files and the Pages workflow only, never
+  the source) as one commit to `main` of `SreejuZzz/Wed` (variable `ANNOUNCEMENT_REPO`), whose workflow publishes it (Pages
+  source: GitHub Actions), using the secret `ANNOUNCEMENT_TOKEN` (fine-grained, that repo only, Contents + Workflows read/write);
+  without the secret it warns and skips. The old `wedding.matteblack.in/with-love.html` was removed on purpose.
+  (marriage.matteblack.in was planned first; the couple chose the github.io address on 7 Dec.)
+- Caveat told to the couple: from `sreejuzzz.github.io/Wed/`, trying `sreejuzzz.github.io/wedding` redirects to the invitation.
 
 ## Layout of this repo
 
@@ -49,6 +51,7 @@ Rebuilt from scratch on 3 Dec 2026: physics in **Rust → WebAssembly**, page in
   `cargo test` covers each (settling, energy loss, frame-rate independence, area conservation, momentum, no overlap, …).
 - `scripts/build-wasm.mjs` — cargo build to `web/generated/physics.wasm`. Uses the installed wasm32 std if present, otherwise
   rebuilds `core` with `-Zbuild-std` (needs the Rust sources; that is how the offline sandbox builds).
+- `deploy/announcement-pages.yml` — the Pages workflow that ships inside the announcement's repo (SreejuZzz/Wed).
 - `scripts/music-envelope.py` — the music's loudness in three bands for the sound button (ffmpeg + numpy; run once per track).
 - `scripts/perf.mjs` — scrolls with real gestures and prints frame-time percentiles (`PHONE=1` = 390×844 at 4× CPU; `HEADED=1` real GPU).
 - `tests/unit/` (Vitest), `tests/e2e/` (Playwright: 13 screen sizes (5 for the announcement), the announcement's privacy, QR decode, QR lift, drop carrying + lens, flick-split (no new layer, every piece a lens) + merge, tilt slides the drop and moves its glint,

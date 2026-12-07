@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import QRCode from "qrcode";
 import sharp from "sharp";
@@ -13,12 +13,14 @@ const PUBLIC = join(WEB, "public");
 /**
  * Two sites, one design, built separately so neither carries the other: the invitation (index.html → dist/,
  * wedding.matteblack.in) and, for the people who are not invited, the announcement (with-love.html →
- * dist-announcement/index.html, marriage.matteblack.in: no venue, map, programme or calendar, nothing linking
+ * dist-announcement/index.html, sreejuzzz.github.io/Wed/: no venue, map, programme or calendar, nothing linking
  * to the invitation). `vite build` makes the first, `vite build --mode announcement` the second.
+ * `host` is the custom domain (written to CNAME); `workflow` is the Pages workflow shipped with a site whose
+ * repository holds only the built files.
  */
 export const SITES = {
-  invitation: { page: "index.html", outDir: "dist", host: "wedding.matteblack.in" },
-  announcement: { page: "with-love.html", outDir: "dist-announcement", host: "marriage.matteblack.in" },
+  invitation: { page: "index.html", outDir: "dist", host: "wedding.matteblack.in", workflow: null },
+  announcement: { page: "with-love.html", outDir: "dist-announcement", host: null, workflow: "deploy/announcement-pages.yml" },
 } as const;
 type Site = (typeof SITES)[keyof typeof SITES];
 
@@ -74,12 +76,16 @@ function weddingPage(site: Site): Plugin {
         .replace("{{QR_SVG}}", qr.replace("<svg ", '<svg aria-hidden="true" focusable="false" '))
         .replace("{{ML_TEXT}}", encodeURIComponent(malayalamText(html)));
     },
-    // each site's page is its own front page, with its custom domain (GitHub Pages reads CNAME when deploying a branch)
+    // each site's page is its own front page, with its custom domain (if any) and its Pages workflow (if it ships one)
     closeBundle() {
       if (!building) return;
       if (site.page !== "index.html") renameSync(join(outDir, site.page), join(outDir, "index.html"));
-      writeFileSync(join(outDir, "CNAME"), site.host + "\n");
+      if (site.host) writeFileSync(join(outDir, "CNAME"), site.host + "\n");
       writeFileSync(join(outDir, ".nojekyll"), "");
+      if (site.workflow) {
+        mkdirSync(join(outDir, ".github", "workflows"), { recursive: true });
+        copyFileSync(join(import.meta.dirname, site.workflow), join(outDir, ".github", "workflows", "pages.yml"));
+      }
     },
   };
 }

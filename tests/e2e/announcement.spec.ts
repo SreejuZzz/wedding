@@ -41,10 +41,12 @@ test.describe("the announcement for people who are not invited", () => {
   test("is a site of its own: nothing in it, read or not, carries the invitation", () => {
     const root = join(import.meta.dirname, "../../dist-announcement");
     const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]));
-    const text = files(root).filter((f) => /\.(html|js|css|json|svg|txt|md|webmanifest)$|CNAME$/.test(f));
+    const text = files(root).filter((f) => /\.(html|js|css|json|svg|txt|md|yml|webmanifest)$|CNAME$/.test(f));
     expect(text.length).toBeGreaterThan(3);
     for (const f of text) for (const secret of PRIVATE) expect(readFileSync(f, "utf8"), f).not.toMatch(secret);
-    expect(readFileSync(join(root, "CNAME"), "utf8").trim()).toBe("marriage.matteblack.in");
+    // served at sreejuzzz.github.io/Wed/ by its own Pages workflow, with no custom domain
+    expect(existsSync(join(root, "CNAME"))).toBe(false);
+    expect(readFileSync(join(root, ".github/workflows/pages.yml"), "utf8")).toContain("actions/deploy-pages");
     expect(existsSync(join(root, "with-love.html"))).toBe(false);
     // and the invitation's site no longer carries the announcement
     const invitation = join(import.meta.dirname, "../../dist");
