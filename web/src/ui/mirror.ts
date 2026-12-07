@@ -44,25 +44,46 @@ function flatStyle(style: string): string {
   return style.includes("transform") ? style.replace(/transform:\s*([^;]+)/, (_, t: string) => `transform: ${flatten(t)}`) : style;
 }
 
-export function createMirror(lens: HTMLElement): Mirror {
-  const page = document.createElement("div");
-  page.className = "lens-page";
-  const fixed = document.createElement("div");
-  fixed.className = "lens-fixed";
-  lens.append(page, fixed);
+/** What every copy shares: the page's blocks, its parts, and one MutationObserver feeding all the copies. */
+interface Hub {
+  main: Element | null;
+  blocks: HTMLElement[];
+  bars: HTMLElement[];
+  parts: HTMLElement[];
+  listeners: ((records: MutationRecord[]) => void)[];
+}
 
-  const header = document.querySelector("body > header");
-  const marquee = document.querySelector("body > .marquee");
+/** One live copy of the page per lens (every drop on the glass is a lens), all fed by a single observer. */
+export function createMirrors(lenses: HTMLElement[]): Mirror[] {
   const main = document.querySelector("body > main");
-  const footer = document.querySelector("body > footer");
+  const blocks = [document.querySelector("body > header"), document.querySelector("body > .marquee"), main, document.querySelector("body > footer")].filter(
+    (el): el is HTMLElement => el instanceof HTMLElement,
+  );
   const bars = [document.getElementById("nav"), document.getElementById("dock")].filter((el): el is HTMLElement => el !== null);
-  const blocks = [header, marquee, main, footer].filter((el): el is HTMLElement => el instanceof HTMLElement);
-  // the parts of the page, for deciding what is near the lens: the hero, the marquee, each section, the footer
+  // the parts of the page, for deciding what is near a lens: the hero, the marquee, each section, the footer
   const parts: HTMLElement[] = [];
   for (const b of blocks) {
     if (b === main) for (const s of b.children) parts.push(Geometry.track(s as HTMLElement));
     else parts.push(Geometry.track(b));
   }
+  const hub: Hub = { main, blocks, bars, parts, listeners: [] };
+  const mirrors = lenses.map((lens) => createMirror(lens, hub));
+  const observer = new MutationObserver((records) => {
+    for (const listen of hub.listeners) listen(records);
+  });
+  for (const root of [...blocks, ...bars]) {
+    observer.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: SYNCED });
+  }
+  return mirrors;
+}
+
+function createMirror(lens: HTMLElement, hub: Hub): Mirror {
+  const page = document.createElement("div");
+  page.className = "lens-page";
+  const fixed = document.createElement("div");
+  fixed.className = "lens-fixed";
+  lens.append(page, fixed);
+  const { main, blocks, bars, parts } = hub;
 
   const map = new WeakMap<Node, Entry>();
   const partOf = (el: Node): number => {
@@ -111,16 +132,13 @@ export function createMirror(lens: HTMLElement): Mirror {
   // copy must keep the page's layout. Motion (transforms, opacity, the light) waits until the lens is near.
   const urgent = new Set<Node>();
   const LAYOUT = /(^|;)\s*(height|width|min-height|display|top|left|margin|padding|--desk-h)\s*:/;
-  const observer = new MutationObserver((records) => {
+  hub.listeners.push((records) => {
     for (const r of records) {
       if (r.type === "childList") reshaped.add(r.target);
       else if (r.type === "attributes" && (r.attributeName !== "style" || LAYOUT.test((r.target as Element).getAttribute("style") ?? ""))) urgent.add(r.target);
       else dirty.add(r.target);
     }
   });
-  for (const root of [...blocks, ...bars]) {
-    observer.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: SYNCED });
-  }
 
   /** Copies the synced attributes (or text); true when the copy's style attribute was rewritten. */
   const copyNode = (original: Node, entry: Entry): boolean => {

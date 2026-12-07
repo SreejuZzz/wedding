@@ -26,6 +26,47 @@ const KAPPA_GRAVITY: [f32; 3] = [0.10 / 1200.0, 0.06 / 1200.0, 0.02 / 1200.0];
 const KAPPA_SLIDE: [f32; 3] = [0.06 / 600.0, 0.05 / 600.0, 0.0];
 const EPS_MAX: f32 = 0.22;
 
+/// refractive index of water
+pub const N_WATER: f32 = 1.333;
+/// contact angle of water on a phone's oleophobic glass (≈ 105°)
+const CONTACT_ANGLE: f32 = 105.0 * core::f32::consts::PI / 180.0;
+/// capillary length √(γ/ρg) in CSS px: the page's scale, chosen so the biggest drop is a slightly flattened
+/// cap (Bond number ≈ 0.5) and the small ones are near-perfect caps
+pub const CAPILLARY: f32 = 48.0;
+/// what the drop magnifies lies this far below its base (the cover glass), in px
+const DEPTH: f32 = 3.0;
+const MAGNIFY_MAX: f32 = 2.4;
+
+/// How a drop of contact radius `r` stands on the glass and what it does to light.
+///
+/// The profile is z(ρ) = h·(1 − ρ^s)^½ for ρ = distance / outline radius: s = 2 is a spherical-ish cap
+/// (small drops, surface tension wins); gravity (the Bond number (r/ℓc)²) raises s, flattening the top into
+/// a puddle. The height is the cap's height r(1 − cos θ)/sin θ, limited by the puddle height 2ℓc·sin(θ/2).
+/// The lens's magnification is the paraxial one of a single spherical surface over an object `DEPTH` below
+/// the base: m = 1 / (1 − (n − 1)/n · (h + DEPTH)/R_apex), with R_apex fitted to the profile's inner half.
+#[derive(Clone, Copy, Debug)]
+pub struct Optics {
+    pub height: f32,
+    pub exponent: f32,
+    pub apex: f32,
+    pub magnify: f32,
+}
+
+pub fn optics(r: f32) -> Optics {
+    let r = r.max(1.0);
+    let bond = (r / CAPILLARY) * (r / CAPILLARY);
+    let cap = r * (1.0 - cos(CONTACT_ANGLE)) / sin(CONTACT_ANGLE);
+    let puddle = 2.0 * CAPILLARY * sin(CONTACT_ANGLE * 0.5);
+    let height = 1.0 / sqrt(1.0 / (cap * cap) + 1.0 / (puddle * puddle));
+    let exponent = 2.0 + 1.2 * bond;
+    // the sphere through the apex and the profile at half the radius
+    let sag = height * (1.0 - sqrt(1.0 - libm::powf(0.5, exponent)));
+    let apex = (0.25 * r * r + sag * sag) / (2.0 * sag);
+    let k = (N_WATER - 1.0) / N_WATER * (height + DEPTH) / apex;
+    let magnify = if k < 1.0 - 1.0 / MAGNIFY_MAX { 1.0 / (1.0 - k) } else { MAGNIFY_MAX };
+    Optics { height, exponent, apex, magnify }
+}
+
 #[derive(Clone, Copy)]
 pub struct Surface {
     modes: [[f32; 4]; 3], // per mode: cos amp, sin amp, cos vel, sin vel
@@ -236,5 +277,22 @@ mod tests {
             d.step(1.0 / 60.0);
         }
         assert!((d.x - 120.0).abs() < 0.5 && (d.y + 40.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn small_drops_stand_rounder_and_magnify_more() {
+        let big = optics(R_REF);
+        let small = optics(14.0);
+        // a gravity-flattened big drop vs a near-perfect small cap
+        assert!(big.exponent > small.exponent);
+        assert!(small.height / 14.0 > big.height / R_REF, "the small one is taller for its size");
+        assert!(small.magnify > big.magnify, "{} vs {}", small.magnify, big.magnify);
+        assert!(big.magnify > 1.2 && big.magnify < 1.5, "big drop m = {}", big.magnify);
+        for r in [2.0, 6.0, 10.0, 20.0, 34.0, 60.0, 200.0] {
+            let o = optics(r);
+            assert!(o.magnify >= 1.0 && o.magnify <= MAGNIFY_MAX && o.magnify.is_finite());
+            // never taller than a puddle of water can stand
+            assert!(o.height <= 2.0 * CAPILLARY * sin(CONTACT_ANGLE * 0.5) + 1e-3);
+        }
     }
 }

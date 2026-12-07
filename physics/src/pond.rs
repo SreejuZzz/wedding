@@ -5,18 +5,21 @@
 //! beats the pinning force (contact-angle hysteresis, weaker for bigger drops, ∝ 1/R), then slides against a
 //! smaller kinetic pinning force plus viscous drag. Thrown fast enough (a Weber-number speed, ∝ 1/√R), a drop
 //! breaks into two or three; dragged too fast it sheds a small bead behind it; drops that touch coalesce.
+//! Drops close enough to be joined by a film of water drain together (capillary bridging) and merge.
 //! Area (water) and momentum are conserved through every split and merge.
 
-use crate::drop::{Surface, OUTLINE, R_REF};
+use crate::drop::{optics, Surface, OUTLINE, R_REF};
 use crate::math::{clamp, sqrt, substeps, Rng, STEP};
 
 pub const MAX_DROPS: usize = 6;
-/// per drop: alive, x, y, vx, vy, radius, stretch, held
-pub const STRIDE: usize = 8;
+/// per drop: alive, x, y, vx, vy, radius, stretch, held, height, profile exponent, apex radius, magnification
+pub const STRIDE: usize = 12;
 /// gravity along fully tilted glass (sin = 1), in px/s²
 const GRAVITY: f32 = 2400.0;
-/// static pinning, as the sine of the tilt that starts a 34 px drop sliding (≈ 10°); scales with R_REF/R
-const PIN: f32 = 0.18;
+/// static pinning, as the sine of the tilt that starts a 34 px drop sliding (≈ 5°: the oleophobic coating of
+/// a phone's glass holds water weakly); scales with R_REF/R (contact line ∝ R, weight ∝ R²), so a 14 px
+/// bead needs ≈ 12° and a 10 px one ≈ 18°
+const PIN: f32 = 0.09;
 /// once sliding, the contact line holds less (receding/advancing hysteresis)
 const KINETIC: f32 = 0.6;
 const VISCOUS: f32 = 2.2;
@@ -28,6 +31,11 @@ const MIN_SPLIT_RADIUS: f32 = 14.0;
 const MIN_SHED_RADIUS: f32 = 18.0;
 /// new pieces can neither merge nor split again for this long (s)
 const COOLDOWN: f32 = 0.35;
+/// drops whose edges are closer than this fraction of their summed radii are joined by a film
+const BRIDGE_RANGE: f32 = 0.9;
+/// the film's pull (a force, px³/s²: each drop accelerates by it over its mass R²); a 14 px bead touching
+/// another is pulled at ≈ 1400 px/s², well past its pinning
+const BRIDGE_FORCE: f32 = 1400.0 * 14.0 * 14.0;
 
 #[derive(Clone, Copy)]
 pub struct Bead {
@@ -67,6 +75,8 @@ pub struct Pond {
     rng: Rng,
     pub out: [f32; MAX_DROPS * STRIDE],
     pub outlines: [f32; MAX_DROPS * OUTLINE],
+    /// the film's pull on each drop this sub-step (px/s²)
+    bridge: [(f32, f32); MAX_DROPS],
 }
 
 impl Pond {
@@ -84,6 +94,7 @@ impl Pond {
             rng: Rng::new(0xD20F),
             out: [0.0; MAX_DROPS * STRIDE],
             outlines: [0.0; MAX_DROPS * OUTLINE],
+            bridge: [(0.0, 0.0); MAX_DROPS],
         }
     }
 
@@ -165,6 +176,7 @@ impl Pond {
     pub fn step(&mut self, dt: f32) -> usize {
         let (steps, h) = substeps(dt, STEP);
         for _ in 0..steps {
+            self.bridges();
             for i in 0..MAX_DROPS {
                 if self.beads[i].alive {
                     self.advance(i, h);
@@ -190,11 +202,44 @@ impl Pond {
         moving
     }
 
+    /// Pairs of free drops whose edges are within the bridging range pull on each other through the film
+    /// between them: equal and opposite forces, stronger as the gap closes. The held drop is not pulled.
+    fn bridges(&mut self) {
+        self.bridge = [(0.0, 0.0); MAX_DROPS];
+        for i in 0..MAX_DROPS {
+            for j in (i + 1)..MAX_DROPS {
+                let (a, b) = (self.beads[i], self.beads[j]);
+                if !a.alive || !b.alive || a.cooldown > 0.0 || b.cooldown > 0.0 {
+                    continue;
+                }
+                let (dx, dy) = (b.x - a.x, b.y - a.y);
+                let d = sqrt(dx * dx + dy * dy).max(1e-3);
+                let range = BRIDGE_RANGE * (a.r + b.r);
+                let gap = d - a.r - b.r;
+                if gap >= range {
+                    continue;
+                }
+                let f = BRIDGE_FORCE * (1.0 - gap.max(0.0) / range);
+                let (ux, uy) = (dx / d, dy / d);
+                if self.held != i as i32 {
+                    self.bridge[i].0 += f * ux / a.mass();
+                    self.bridge[i].1 += f * uy / a.mass();
+                }
+                if self.held != j as i32 {
+                    self.bridge[j].0 -= f * ux / b.mass();
+                    self.bridge[j].1 -= f * uy / b.mass();
+                }
+            }
+        }
+    }
+
     fn advance(&mut self, i: usize, h: f32) {
         let held = self.held == i as i32;
         let (tx, ty) = self.target;
         let (k, c) = (self.k, self.c);
-        let gravity = (GRAVITY * self.tilt.0, GRAVITY * self.tilt.1);
+        let tilt = (GRAVITY * self.tilt.0, GRAVITY * self.tilt.1);
+        // the film's pull acts along the glass like gravity does, against the same pinning
+        let gravity = (tilt.0 + self.bridge[i].0, tilt.1 + self.bridge[i].1);
         let frame = self.frame_accel;
         let (w, hgt) = (self.width, self.height);
         let b = &mut self.beads[i];
@@ -227,7 +272,7 @@ impl Pond {
                     b.vx = 0.0;
                     b.vy = 0.0;
                     b.sliding = false;
-                    b.surface.drive(b.r, (0.0, 0.0), gravity, (0.0, 0.0), 1.0, h);
+                    b.surface.drive(b.r, (0.0, 0.0), tilt, (0.0, 0.0), 1.0, h);
                     return;
                 }
             }
@@ -247,7 +292,7 @@ impl Pond {
             b.vy = 0.0;
         }
         let slide = if b.sliding { (b.vx, b.vy) } else { (0.0, 0.0) };
-        b.surface.drive(b.r, (ax - frame.0, ay - frame.1), gravity, slide, 1.0, h);
+        b.surface.drive(b.r, (ax - frame.0, ay - frame.1), tilt, slide, 1.0, h);
     }
 
     /// Thrown drops break up; carried drops dragged too fast shed a bead behind them.
@@ -376,6 +421,13 @@ impl Pond {
             self.out[o + 6] = b.surface.stretch;
             self.out[o + 7] = (self.held == i as i32) as u8 as f32;
             if b.alive {
+                let lens = optics(b.r);
+                self.out[o + 8] = lens.height;
+                self.out[o + 9] = lens.exponent;
+                self.out[o + 10] = lens.apex;
+                self.out[o + 11] = lens.magnify;
+            }
+            if b.alive {
                 self.outlines[i * OUTLINE..(i + 1) * OUTLINE].copy_from_slice(&b.surface.outline);
             }
         }
@@ -420,7 +472,7 @@ mod tests {
     #[test]
     fn a_drop_clings_to_gently_tilted_glass() {
         let mut p = pond();
-        p.tilt = (0.0, 0.15); // ≈ 8.6°, below the 10° that starts a 34 px drop
+        p.tilt = (0.0, 0.07); // ≈ 4°, below the 5° that starts a 34 px drop
         run(&mut p, 3.0);
         assert_eq!(p.beads[0].y, 400.0, "it should not move");
         // but it sags toward the low side
@@ -430,16 +482,33 @@ mod tests {
     #[test]
     fn past_the_threshold_it_slides_and_bigger_drops_go_first() {
         let mut p = pond();
-        p.tilt = (0.0, 0.25);
+        p.tilt = (0.0, 0.14);
         run(&mut p, 1.0);
         assert!(p.beads[0].y > 450.0, "it should slide downhill: y = {}", p.beads[0].y);
 
         // a small drop on the same slope stays: pinning ∝ 1/R
         let mut q = pond();
-        q.reset(1000.0, 400.0, 20.0);
-        q.tilt = (0.0, 0.25);
+        q.reset(1000.0, 400.0, 14.0);
+        q.tilt = (0.0, 0.14);
         run(&mut q, 1.0);
         assert_eq!(q.beads[0].y, 400.0);
+        // but tilt the phone further (≈ 20°, within reach of the motion sensor's ±25°) and it slides too
+        q.tilt = (0.0, 0.34);
+        run(&mut q, 1.0);
+        assert!(q.beads[0].y > 450.0, "a small drop slides on steeper glass: y = {}", q.beads[0].y);
+    }
+
+    #[test]
+    fn nearby_drops_drain_together_and_far_ones_stay_put() {
+        let mut p = pond();
+        p.beads[0].r = 20.0;
+        p.beads[1] = Bead { alive: true, x: 1000.0 + 20.0 + 14.0 + 12.0, y: 400.0, r: 14.0, surface: Surface::new(14.0), ..Bead::dead() };
+        p.beads[2] = Bead { alive: true, x: 1400.0, y: 400.0, r: 14.0, surface: Surface::new(14.0), ..Bead::dead() };
+        let water = p.water();
+        run(&mut p, 2.0);
+        assert_eq!(p.count(), 2, "the close pair merged, the far bead did not");
+        assert_eq!(p.beads[2].x, 1400.0, "the far bead never moved");
+        assert!((p.water() - water).abs() / water < 1e-4);
     }
 
     #[test]

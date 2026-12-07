@@ -26,6 +26,47 @@ async function visibleDrops(page: import("@playwright/test").Page): Promise<Arra
   );
 }
 
+/** Layers (that draw) added while `act` runs, by element name. */
+async function layersAddedDuring(page: import("@playwright/test").Page, act: () => Promise<void>): Promise<string[]> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("DOM.enable");
+  let layers: Array<{ layerId: string; drawsContent: boolean; backendNodeId?: number }> = [];
+  cdp.on("LayerTree.layerTreeDidChange", (e) => {
+    if (e.layers) layers = e.layers;
+  });
+  await cdp.send("LayerTree.enable");
+  await page.waitForTimeout(400);
+  const before = new Set(layers.filter((l) => l.drawsContent).map((l) => l.layerId));
+  await act();
+  await page.waitForTimeout(300);
+  const added = layers.filter((l) => l.drawsContent && !before.has(l.layerId));
+  return Promise.all(added.map(async (l) => (l.backendNodeId ? (await cdp.send("DOM.describeNode", { backendNodeId: l.backendNodeId })).node.localName : "?")));
+}
+
+/** Where the brightest point of drop `i`'s reflections is, relative to the drop's centre (CSS px). */
+async function glint(page: import("@playwright/test").Page, i: number): Promise<{ x: number; y: number }> {
+  return page.evaluate((index) => {
+    const c = document.querySelectorAll<HTMLCanvasElement>(".drop")[index]!;
+    const copy = document.createElement("canvas");
+    copy.width = c.width;
+    copy.height = c.height;
+    const ctx = copy.getContext("2d")!;
+    ctx.drawImage(c, 0, 0);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    let best = -1;
+    let at = 0;
+    for (let k = 0; k < d.length; k += 4) {
+      const v = (d[k] ?? 0) + (d[k + 1] ?? 0) + (d[k + 2] ?? 0) + (d[k + 3] ?? 0);
+      if (v > best) {
+        best = v;
+        at = k / 4;
+      }
+    }
+    const scale = c.width / c.getBoundingClientRect().width;
+    return { x: ((at % c.width) - c.width / 2) / scale, y: (Math.floor(at / c.width) - c.height / 2) / scale };
+  }, i);
+}
+
 /**
  * Scrolls the whole page and returns every layer that was added or removed on the way. Checked on phones, where
  * a layer appearing on screen flashes (Android paints new layers late). Desktop Chrome culls content a few
@@ -117,7 +158,9 @@ test.describe("phone", () => {
     });
     expect(aim).not.toBeNull();
     if (!aim) return;
-    expect(aim.scale).toBeCloseTo(1.8);
+    // a 34 px drop of water on glass (contact angle 105°, slightly flattened by its weight) magnifies ≈ 1.3×
+    expect(aim.scale).toBeGreaterThan(1.2);
+    expect(aim.scale).toBeLessThan(1.45);
     expect(Math.abs(aim.x - aim.cx)).toBeLessThan(1);
     expect(Math.abs(aim.y - aim.cy)).toBeLessThan(1);
     // and it shows that text: dark ink inside the drop
@@ -141,10 +184,31 @@ test.describe("phone", () => {
       await page.waitForTimeout(16);
     }
     // a sharp flick: three big steps with no pause (a real flick is 2000–5000 px/s; this is faster)
-    for (let i = 1; i <= 3; i++) await touch("touchMove", drop.x - 18 - i * 50, drop.y + 76 - i * 190);
-    await touch("touchEnd", 0, 0);
-    await page.waitForTimeout(1200);
+    const added = await layersAddedDuring(page, async () => {
+      for (let i = 1; i <= 3; i++) await touch("touchMove", drop.x - 18 - i * 50, drop.y + 76 - i * 190);
+      await touch("touchEnd", 0, 0);
+      await page.waitForTimeout(1200);
+    });
     expect((await visibleDrops(page)).length).toBeGreaterThan(1);
+    // the pieces' canvases and lenses were there all along: splitting adds no layer
+    expect(added).toEqual([]);
+    // every piece is a lens aimed at the page under it, and smaller pieces magnify more
+    const lenses = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>(".lens")]
+        .filter((l) => !l.style.transform.includes("-9999"))
+        .map((l) => {
+          const drop = document.querySelector<HTMLElement>(`.drop[data-drop="${[...document.querySelectorAll(".lens")].indexOf(l)}"]`)!;
+          const m = /scale\(([\d.]+)\)/.exec(l.querySelector<HTMLElement>(".lens-page")!.style.transform);
+          return { same: l.style.transform === drop.style.transform, scale: Number(m?.[1] ?? 0), size: Number(/path\("M([\d.]+)/.exec(l.style.clipPath)?.[1] ?? 0) };
+        }),
+    );
+    expect(lenses.length).toBeGreaterThan(1);
+    for (const l of lenses) {
+      expect(l.same).toBe(true);
+      expect(l.scale).toBeGreaterThan(1.2);
+    }
+    const bySize = [...lenses].sort((a, b) => b.size - a.size);
+    expect((bySize.at(-1)?.scale ?? 0) > (bySize[0]?.scale ?? 0)).toBe(true);
     // carry the drops onto each other until one is left
     for (let k = 0; k < 6; k++) {
       const all = await visibleDrops(page);
@@ -160,6 +224,52 @@ test.describe("phone", () => {
       await page.waitForTimeout(600);
     }
     expect((await visibleDrops(page)).length).toBe(1);
+    expect(errors).toEqual([]);
+  });
+
+  test("tilting the phone slides the drop, and its reflection follows the light", async ({ page }) => {
+    const errors = watchErrors(page);
+    await open(page);
+    await page.waitForFunction(() => document.documentElement.classList.contains("has-drop"), null, { timeout: 8000 });
+    const orient = (beta: number, gamma: number): Promise<void> =>
+      page.evaluate(([b, g]) => {
+        window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: 0, beta: b, gamma: g }));
+      }, [beta, gamma] as const);
+    await orient(10, 0);
+    await page.waitForTimeout(400);
+    const [start] = await visibleDrops(page);
+    const before = await glint(page, 0);
+    // the light comes from the top left: its reflection sits up and to the left of the centre
+    expect(before.x).toBeLessThan(-2);
+    expect(before.y).toBeLessThan(-2);
+    // tip the phone to the left by 30°: the glass slopes down to the left and the light swings
+    await orient(10, -30);
+    await page.waitForTimeout(150);
+    const after = await glint(page, 0);
+    expect(after.x).toBeLessThan(before.x - 2);
+    await page.waitForTimeout(900);
+    const [end] = await visibleDrops(page);
+    expect(start && end && start.x - end.x).toBeGreaterThan(20);
+    expect(errors).toEqual([]);
+  });
+
+  test("music starts with the first tap, the sound button pauses it, and it stays paused", async ({ page }) => {
+    const errors = watchErrors(page);
+    await open(page);
+    const pressed = (): Promise<string | null> => page.locator("#sound").getAttribute("aria-pressed");
+    expect(await pressed()).toBe("false");
+    await page.touchscreen.tap(195, 420);
+    await expect.poll(pressed).toBe("true");
+    // the bars move with the music
+    await expect.poll(() => page.locator("#sound i").first().evaluate((el) => el.style.transform), { timeout: 4000 }).not.toBe("scaleY(0.280)");
+    await page.locator("#sound").tap();
+    await expect.poll(pressed).toBe("false");
+    await page.touchscreen.tap(195, 420);
+    await page.waitForTimeout(500);
+    expect(await pressed()).toBe("false");
+    // and the button brings it back
+    await page.locator("#sound").tap();
+    await expect.poll(pressed).toBe("true");
     expect(errors).toEqual([]);
   });
 
@@ -222,9 +332,8 @@ test.describe("phone", () => {
   test("the dock's droplet follows the section on screen and its links scroll there", async ({ page }) => {
     await open(page);
     await page.locator('#dock .dock-row:not(.dock-inverse) a[href="#programme"]').tap();
-    await page.waitForTimeout(2500);
-    const top = await page.evaluate(() => document.getElementById("programme")!.getBoundingClientRect().top);
-    expect(Math.abs(top - 96)).toBeLessThan(4);
+    // the scroll rides a spring: wait for it to arrive (headless frames are slow), then it must be exact
+    await expect.poll(() => page.evaluate(() => Math.abs(document.getElementById("programme")!.getBoundingClientRect().top - 96)), { timeout: 6000 }).toBeLessThan(4);
     const pill = await page.locator("#dock-pill").boundingBox();
     const link = await page.locator('#dock .dock-row:not(.dock-inverse) a[href="#programme"]').boundingBox();
     expect(pill && link && Math.abs(pill.x + pill.width / 2 - (link.x + link.width / 2))).toBeLessThan(3);

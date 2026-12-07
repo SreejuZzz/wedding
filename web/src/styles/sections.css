@@ -25,7 +25,15 @@
 @media (hover: hover) { .nav-links a:not(.btn):hover { background: rgba(255,255,255,.75); } }
 .nav-links .btn { padding: 12px 20px; font-size: 14.5px; }
 @media (max-width: 860px) { .nav { top: max(12px, env(safe-area-inset-top)); } }
-@media (max-width: 860px) and (min-height: 501px) { .nav-links li:not(:last-child) { display: none; } }
+@media (max-width: 860px) and (min-height: 501px) { .nav-links li:not(:last-child):not(.nav-sound) { display: none; } }
+/* the sound button: three black bars on springs, pushed by the music; off, they rest as short stubs */
+.sound { display: inline-flex; align-items: center; justify-content: center; gap: 3px; width: 46px; height: 46px; padding: 0; border: 0;
+  border-radius: 999px; background: transparent; color: var(--ink); cursor: pointer; transition: background-color .25s, box-shadow .25s; }
+.sound i { display: block; width: 3px; height: 18px; border-radius: 2px; background: currentColor; transform: scaleY(.28); transform-origin: 50% 50%; }
+.js .sound i { will-change: transform; }
+.sound.is-on { background: var(--black); color: var(--white); }
+@media (hover: hover) { .sound:hover { background: var(--white); color: var(--black); box-shadow: inset 0 0 0 1.5px var(--black); } }
+.sound:focus-visible { outline: 2px solid var(--black); outline-offset: 2px; }
 @media (max-height: 500px) { .nav { top: max(8px, env(safe-area-inset-top)); } .nav-links a:not(.btn) { padding-inline: 12px; } }
 
 /* ---------- Dock (phones and tablets): a black droplet slides between sections ---------- */

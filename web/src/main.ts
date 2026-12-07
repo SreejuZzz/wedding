@@ -13,6 +13,7 @@ import { initBuoys, initNames, initOrb } from "./ui/hero";
 import { initLight } from "./ui/light";
 import { initLightbox } from "./ui/lightbox";
 import { runLoader } from "./ui/loader";
+import { initMusic } from "./ui/music";
 import { initMarquee } from "./ui/marquee";
 import { initAnchorScroll, initDock, initTopBar } from "./ui/nav";
 import { initOverlay } from "./ui/overlay";
@@ -72,6 +73,7 @@ async function boot(): Promise<void> {
     });
   }
 
+  guard("music", () => initMusic(motion));
   // the drops and their lens are set up under the loader, so their layers exist before anything is on screen
   if (motion) guard("drops", initDrops);
   // the overlay draws last each frame, after the petals and the drops have moved

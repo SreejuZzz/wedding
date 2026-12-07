@@ -5,28 +5,43 @@ import { physics } from "../core/physics";
 import { Pointer } from "../core/pointer";
 import { Frame, Ticker } from "../core/ticker";
 import { Water } from "../water";
-import { paintDrop, tracePath } from "./drawdrop";
-import { createMirror, type Mirror } from "./mirror";
+import { createDropGL, type DropFrame, type DropGL } from "./dropgl";
+import { paintLitDrop, tracePath } from "./drawdrop";
+import { createMirrors, type Mirror } from "./mirror";
 import { Overlay } from "./overlay";
 
 /** the page's drop: all the water there is (splits and merges share it out) */
 const RADIUS = 34;
-/** canvas box around a drop, as a multiple of its diameter (room for the wobble and the shadow) */
+/** canvas box around a drop, as a multiple of its diameter (room for the wobble, the shadow and the caustic) */
 const PAD = 1.7;
-const STRIDE = 8;
-/** the lens magnifies 1.8×; text stays sharp because the copy is laid out, not scaled as pixels */
-const MAGNIFY = 1.8;
+const STRIDE = 12;
 const PAPER = "#F7F6F2";
 /** one sine of tilt from the phone: Motion's ±1 is ±25° */
 const TILT = Math.sin((25 * Math.PI) / 180);
+/** on desktop the light is a point at the mouse, this far above the screen (CSS px) */
+const LAMP_HEIGHT = 420;
 
-interface Bead {
-  canvas: HTMLCanvasElement;
-  ctx: CanvasRenderingContext2D;
-  last: string;
-  drawn: boolean;
-  /** the outline it was last drawn with: a redraw only when the shape moved visibly (> 0.2 px) */
+interface Slot {
+  /** what is seen through the drop (refracted water), under the copy of the page */
+  under: HTMLCanvasElement;
+  /** the drop's copy of the page, magnified, clipped to the drop */
+  lens: HTMLDivElement;
+  /** reflections, the rim, the shadow and the caustic; it is also what a finger touches */
+  over: HTMLCanvasElement;
+  underBits: ImageBitmapRenderingContext | null;
+  overBits: ImageBitmapRenderingContext | null;
+  under2d: CanvasRenderingContext2D | null;
+  over2d: CanvasRenderingContext2D | null;
+  mirror: Mirror | null;
+  /** last transform, clip and light written; the outline last drawn (a redraw only when it moved > 0.2 px) */
+  pos: string;
+  clip: string;
+  light: string;
   shape: Float32Array;
+  drawn: boolean;
+  /** what needs drawing again, waiting for the next drawing slot */
+  needUnder: boolean;
+  needOver: boolean;
 }
 
 interface Wet {
@@ -40,12 +55,14 @@ interface Wet {
 
 /**
  * Real water drops on the glass of the screen (the physics is `pond.rs`): they cling until the phone is
- * tilted enough, then slide and leave a wet trail that dries; they sag toward the low side; thrown hard they
- * break up, dragged too fast they shed a bead, and drops that touch merge. The biggest drop is a lens: it
- * shows the page under it magnified (a live copy of the page) over the magnified water; the smaller beads
- * magnify the water. On desktop the biggest drop follows the mouse. On phones a drop is carried by touching
- * it (it rides 100 px above the finger, so the finger never hides it), a quick tap only jiggles it, and a
- * press-and-hold anywhere else calls the biggest drop to the finger.
+ * tilted enough (small ones need more), then slide and leave a wet trail that dries; they sag toward the low
+ * side; thrown hard they break up, dragged too fast they shed a bead; drops close enough to be joined by a
+ * film drain together, and drops that touch merge. Every drop is a lens: it shows the page under it
+ * magnified by its own optics (small round drops more than the big flattened one), over the water it
+ * refracts, with the light's reflection moving with the light (the phone's tilt, or the mouse) and the shape.
+ * On desktop the biggest drop follows the mouse. On phones a drop is carried by touching it (it rides 100 px
+ * above the finger, so the finger never hides it), a quick tap only jiggles it, and a press-and-hold anywhere
+ * else calls the biggest drop to the finger.
  */
 export function initDrops(): void {
   const api = physics.api;
@@ -57,40 +74,86 @@ export function initDrops(): void {
   const dpr = Math.min(window.devicePixelRatio || 1, 3);
   const touch = !FINE_POINTER;
 
-  // every canvas and the lens are made now, under the loader, and only ever moved: no layer appears later
-  const beads: Bead[] = [];
-  for (let i = 0; i < capacity; i++) {
-    const canvas = document.createElement("canvas");
-    canvas.className = "drop";
-    canvas.width = canvas.height = Math.round(side * dpr);
-    canvas.style.width = canvas.style.height = `${side}px`;
-    canvas.dataset.drop = String(i);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.fillRect(0, 0, 1, 1);
-    ctx.clearRect(0, 0, 1, 1);
-    if (touch) canvas.classList.add("is-touchable");
-    document.body.append(canvas);
-    beads.push({ canvas, ctx, last: "", drawn: false, shape: new Float32Array(api.drop_outline_len()) });
-  }
-  const lens = document.createElement("div");
-  lens.className = "lens";
-  lens.setAttribute("aria-hidden", "true");
-  lens.inert = true;
-  lens.style.width = lens.style.height = `${side}px`;
-  const lensWater = document.createElement("canvas");
-  lensWater.className = "lens-water";
-  lensWater.setAttribute("aria-hidden", "true");
-  // the water is soft (drawn at half resolution, then magnified): one canvas pixel per CSS pixel is plenty
-  lensWater.width = lensWater.height = side;
-  lensWater.style.width = lensWater.style.height = `${side}px`;
-  const lensCtx = lensWater.getContext("2d");
-  document.body.append(lensWater, lens);
-  let mirror: Mirror | null = null;
+  // The optics are drawn per pixel on the GPU where WebGL frames reach a canvas without a copy (Chromium:
+  // Chrome, Samsung Internet, Edge — nearly every Android phone). Safari and Firefox copy each frame back
+  // through the CPU, so there the same optics are worked out where they peak and painted in 2D.
+  const chromium = (navigator as Navigator & { userAgentData?: { brands?: { brand: string }[] } }).userAgentData?.brands?.some((b) => b.brand === "Chromium") === true;
+  let gl: DropGL | null = null;
   try {
-    mirror = createMirror(lens);
+    gl = chromium ? createDropGL(side, Math.min(dpr, 1.5)) : null;
+  } catch {
+    gl = null;
+  }
+
+  // every canvas and every lens is made now, under the loader, and only ever moved: no layer appears later
+  const canvas = (className: string, size: number): HTMLCanvasElement => {
+    const c = document.createElement("canvas");
+    c.className = className;
+    c.width = c.height = size;
+    c.style.width = c.style.height = `${side}px`;
+    c.setAttribute("aria-hidden", "true");
+    return c;
+  };
+  const slots: Slot[] = [];
+  const lenses: HTMLDivElement[] = [];
+  for (let i = 0; i < capacity; i++) {
+    const under = canvas("lens-water", gl ? Math.round(side * Math.min(dpr, 1.5)) : side);
+    const over = canvas("drop", Math.round(side * (gl ? Math.min(dpr, 1.5) : dpr)));
+    over.dataset.drop = String(i);
+    if (touch) over.classList.add("is-touchable");
+    const lens = document.createElement("div");
+    lens.className = "lens";
+    lens.setAttribute("aria-hidden", "true");
+    lens.inert = true;
+    lens.style.width = lens.style.height = `${side}px`;
+    const underBits = gl ? under.getContext("bitmaprenderer") : null;
+    const overBits = gl ? over.getContext("bitmaprenderer") : null;
+    const under2d = gl ? null : under.getContext("2d");
+    const over2d = gl ? null : over.getContext("2d");
+    // something drawn from the start, so each canvas is a layer before the loader lifts
+    for (const ctx of [under2d, over2d]) {
+      ctx?.fillRect(0, 0, 1, 1);
+      ctx?.clearRect(0, 0, 1, 1);
+    }
+    document.body.append(under, lens, over);
+    lenses.push(lens);
+    slots.push({ under, lens, over, underBits, overBits, under2d, over2d, mirror: null, pos: "", clip: "", light: "", shape: new Float32Array(outlineLength), drawn: false, needUnder: true, needOver: true });
+  }
+  try {
+    const mirrors = createMirrors(lenses);
+    mirrors.forEach((m, i) => {
+      const slot = slots[i];
+      if (slot) slot.mirror = m;
+    });
   } catch (error) {
     console.error("[lens]", error);
+  }
+  // a transparent first frame in every slot's canvases, so all of them are layers before the loader lifts
+  // (a drop that splits off later must not bring a new layer with it)
+  if (gl) {
+    const empty: DropFrame = { x: -9999, y: -9999, r: 1, height: 0, exponent: 2, apex: 1, outline: new Float32Array(outlineLength), light: [0, 0, 1] };
+    for (const s of slots) {
+      s.underBits?.transferFromImageBitmap(gl.render(0, empty));
+      s.overBits?.transferFromImageBitmap(gl.render(1, empty));
+    }
+  }
+  // the copy reaches the rim (a hair inside, so it never shows past the drawn edge)
+  const clipAt = 0.985;
+  const clipPath = (outline: ArrayLike<number>): string => {
+    let path = "";
+    for (let k = 0; k < outlineLength; k++) {
+      const th = (k / outlineLength) * Math.PI * 2;
+      const rr = (outline[k] ?? 0) * clipAt;
+      path += `${k ? "L" : "M"}${(side / 2 + Math.cos(th) * rr).toFixed(1)} ${(side / 2 + Math.sin(th) * rr).toFixed(1)}`;
+    }
+    return `path("${path}Z")`;
+  };
+  // every lens is clipped and aimed from the start: an unclipped copy makes a page-sized layer, which Chrome
+  // swaps for a drop-sized one (a new layer) the first time the lens is used
+  for (const s of slots) {
+    s.clip = clipPath(new Float32Array(outlineLength).fill(RADIUS));
+    s.lens.style.clipPath = s.clip;
+    s.mirror?.aim(-side, -side, 1.3, side);
   }
 
   const screen = (): void => api.pond_screen(window.innerWidth, window.innerHeight);
@@ -105,6 +168,7 @@ export function initDrops(): void {
   if (!touch) void Page.shown.promise.then(() => document.documentElement.classList.add("drop-cursor"));
 
   const alive = (i: number): boolean => (out[i * STRIDE] ?? 0) > 0;
+  const outlineOf = (i: number): Float32Array => outlines.subarray(i * outlineLength, (i + 1) * outlineLength);
   /** True (and remembered) when drop `i`'s outline differs visibly from `seen`. */
   const reshaped = (i: number, seen: Float32Array): boolean => {
     const base = i * outlineLength;
@@ -118,7 +182,6 @@ export function initDrops(): void {
     if (changed) seen.set(outlines.subarray(base, base + outlineLength));
     return changed;
   };
-  const lensShape = new Float32Array(outlineLength);
   const largest = (): number => api.pond_largest();
 
   // ---- the hand ----
@@ -128,13 +191,14 @@ export function initDrops(): void {
     api.pond_target(clamp(x, RADIUS, window.innerWidth - RADIUS), clamp(y - 100, RADIUS, window.innerHeight - RADIUS));
   };
   if (touch) {
-    for (const [i, b] of beads.entries()) {
-      b.canvas.addEventListener("pointerdown", (e) => {
+    for (const [i, s] of slots.entries()) {
+      const target = s.over;
+      target.addEventListener("pointerdown", (e) => {
         if (!alive(i)) return;
-        b.canvas.setPointerCapture(e.pointerId);
+        target.setPointerCapture(e.pointerId);
         pending = { id: i, x: e.clientX, y: e.clientY, t: performance.now() };
       });
-      b.canvas.addEventListener("pointermove", (e) => {
+      target.addEventListener("pointermove", (e) => {
         if (pending?.id === i && (Math.hypot(e.clientX - pending.x, e.clientY - pending.y) > 8 || performance.now() - pending.t > 200)) {
           pending = null;
           held = i;
@@ -150,8 +214,8 @@ export function initDrops(): void {
           api.pond_release(); // it keeps its speed: thrown hard enough, it breaks up
         }
       };
-      b.canvas.addEventListener("pointerup", letGo);
-      b.canvas.addEventListener("pointercancel", letGo);
+      target.addEventListener("pointerup", letGo);
+      target.addEventListener("pointercancel", letGo);
     }
 
     // press and hold anywhere else (380 ms, finger still) calls the biggest drop to the finger
@@ -236,36 +300,62 @@ export function initDrops(): void {
     },
   });
 
-  // copying the water into the drops is a GPU copy on most phones; if it turns out slow here, stop doing it
-  let copyWater = Water.view.canvas !== null;
-  let copyTime = 0;
-  let copyCount = 0;
-  let waterFrame = -1;
+  // ---- drawing ----
+  // Drawing budget. The drops are drawn at most every 10.4 ms (like the water: every other frame at 120 Hz),
+  // the water they show is refreshed every other water frame (the paint moves slowly), and if drawing them
+  // turns out to cost more than 2 ms a time here, they are drawn half as often (down to an eighth).
+  const useWater = Water.view.canvas !== null;
+  const GAP = 10.4;
+  let pace = 1;
+  let lastDraw = -Infinity;
+  let costTime = 0;
+  let costCount = 0;
+  let waterShown = -1;
+  let waterUploaded = -1;
 
-  const crop = (ctx: CanvasRenderingContext2D, scale: number, cx: number, cy: number, m: number, outline: Float32Array | null, base: number): boolean => {
+  /** 2D fallback: the water under the drop, magnified `m` times, clipped to the outline. */
+  const crop = (ctx: CanvasRenderingContext2D, cx: number, cy: number, m: number, outline: Float32Array): void => {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    tracePath(ctx, side / 2, side / 2, outline);
     const water = Water.view.canvas;
-    if (!water || !copyWater) return false;
+    if (!water || !useWater) {
+      ctx.fillStyle = PAPER;
+      ctx.fill();
+      return;
+    }
+    ctx.save();
+    ctx.clip();
     const sx = water.width / Water.view.cssW;
     const sy = water.height / Water.view.cssH;
     const half = side / (2 * m);
-    ctx.save();
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    if (outline) {
-      tracePath(ctx, side / 2, side / 2, outline.subarray(base, base + outlineLength));
-      ctx.clip();
-    }
     ctx.drawImage(water, (cx - half) * sx, (cy - half) * sy, half * 2 * sx, half * 2 * sy, 0, 0, side, side);
     ctx.restore();
-    return true;
   };
 
-  let lensOn = -1;
+  /** The direction toward the light for a drop at (x, y): x right, y down, z out of the screen. */
+  const lightAt = (x: number, y: number): [number, number, number] => {
+    let lx: number;
+    let ly: number;
+    let lz: number;
+    if (!touch && Pointer.active) {
+      lx = Pointer.x - x;
+      ly = Pointer.y - y;
+      lz = LAMP_HEIGHT;
+    } else {
+      // a distant light from the top left, swinging with the phone's tilt (the glass plates use the same one)
+      lx = -0.55 + (Motion.live ? Motion.x : 0) * 0.6;
+      ly = -0.7 + (Motion.live ? Motion.y : 0) * 0.6;
+      lz = 1;
+    }
+    const n = Math.hypot(lx, ly, lz);
+    return [lx / n, ly / n, lz / n];
+  };
+  const frame: DropFrame = { x: 0, y: 0, r: 0, height: 0, exponent: 2, apex: 1, outline: new Float32Array(outlineLength), light: [0, 0, 1] };
+
   let pointerWas = false;
-  let lastLens = "";
-  let lastClip = "";
   Ticker.add({
     write(dt: number) {
-      const t0 = performance.now();
       if (!touch) {
         // desktop: the biggest drop is the cursor
         if (Pointer.active) {
@@ -291,11 +381,14 @@ export function initDrops(): void {
       api.pond_frame_accel(0, -a * 0.35);
       api.pond_step(dt);
 
-      const waterNew = Water.view.frame !== waterFrame;
-      waterFrame = Water.view.frame;
+      const due = Frame.now - lastDraw >= GAP * pace - 0.5;
+      // the paint under the drops moved on: show it (every other water frame)
+      const waterNew = useWater && Water.view.frame - waterShown >= 2;
+      let drew = false;
+      const t0 = performance.now();
       const big = largest();
       const now = Frame.now / 1000;
-      for (const [i, b] of beads.entries()) {
+      for (const [i, s] of slots.entries()) {
         const o = i * STRIDE;
         const on = alive(i);
         const x = out[o + 1] ?? 0;
@@ -303,12 +396,15 @@ export function initDrops(): void {
         const r = out[o + 5] ?? 0;
         const hidden = !on || (!touch && !Pointer.active && i === big && held < 0 && x < 0);
         const pos = hidden ? "translate3d(-9999px, 0, 0)" : `translate3d(${(x - side / 2).toFixed(1)}px, ${(y - side / 2).toFixed(1)}px, 0)`;
-        if (pos !== b.last) {
-          b.canvas.style.transform = pos;
-          b.last = pos;
+        const moved = pos !== s.pos;
+        if (moved) {
+          s.under.style.transform = pos;
+          s.lens.style.transform = pos;
+          s.over.style.transform = pos;
+          s.pos = pos;
         }
         if (!on) {
-          b.drawn = false;
+          s.drawn = false;
           lastWet.delete(i);
           continue;
         }
@@ -329,81 +425,83 @@ export function initDrops(): void {
           }
         } else lastWet.delete(i);
         if (speed > 260) Water.ripple(x, y, clamp(speed / 6000, 0, 0.12), 10, 0);
+        if (hidden) continue;
 
-        const isLens = i === big && mirror !== null;
-        const changed = reshaped(i, b.shape);
-        const needs = !b.drawn || changed || (!isLens && waterNew && copyWater) || (isLens && lensOn !== i);
-        if (!needs) continue;
-        b.drawn = true;
-        b.ctx.setTransform(1, 0, 0, 1, 0, 0);
-        b.ctx.clearRect(0, 0, b.canvas.width, b.canvas.height);
-        // the small beads show the water under them, magnified; the lens drop's water is behind the page copy
-        if (!isLens) crop(b.ctx, dpr, x, y, MAGNIFY, outlines, i * outlineLength);
-        b.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        paintDrop(b.ctx, side / 2, side / 2, outlines.subarray(i * outlineLength, (i + 1) * outlineLength), r, 1, false);
-      }
-
-      // the lens rides on the biggest drop, clipped to its exact outline
-      if (big >= 0 && mirror && lensCtx) {
-        const o = big * STRIDE;
-        const x = out[o + 1] ?? 0;
-        const y = out[o + 2] ?? 0;
-        const hidden = !touch && !Pointer.active && held < 0 && x < 0;
-        const pos = hidden ? "translate3d(-9999px, 0, 0)" : `translate3d(${(x - side / 2).toFixed(1)}px, ${(y - side / 2).toFixed(1)}px, 0)`;
-        if (pos !== lastLens) {
-          lens.style.transform = pos;
-          lensWater.style.transform = pos;
-          lastLens = pos;
-        }
-        const base = big * outlineLength;
-        const lensChanged = reshaped(big, lensShape) || lensOn !== big;
-        let path = lastClip;
-        if (lensChanged) path = "";
-        if (lensChanged) {
-          for (let k = 0; k < outlineLength; k++) {
-            const th = (k / outlineLength) * Math.PI * 2;
-            const rr = (outlines[base + k] ?? 0) * 0.985;
-            path += `${k ? "L" : "M"}${(side / 2 + Math.cos(th) * rr).toFixed(1)} ${(side / 2 + Math.sin(th) * rr).toFixed(1)}`;
-          }
-          path = `path("${path}Z")`;
-        }
-        const clip = path;
-        if (clip !== lastClip) {
-          lens.style.clipPath = clip;
-          lastClip = clip;
-        }
-        if (!hidden) {
-          mirror.aim(x, y, MAGNIFY, side);
-          if (waterNew || lensChanged) {
-            lensCtx.setTransform(1, 0, 0, 1, 0, 0);
-            lensCtx.clearRect(0, 0, lensWater.width, lensWater.height);
-            if (!crop(lensCtx, 1, x, y, MAGNIFY, outlines, base)) {
-              // no water to show: the lens shows the page over paper
-              lensCtx.setTransform(1, 0, 0, 1, 0, 0);
-              tracePath(lensCtx, side / 2, side / 2, outlines.subarray(base, base + outlineLength));
-              lensCtx.fillStyle = PAPER;
-              lensCtx.fill();
+        const outline = outlineOf(i);
+        const magnify = out[o + 11] ?? 1.3;
+        const changed = reshaped(i, s.shape) || !s.drawn;
+        // the copy of the page: aimed at what is under this drop, clipped to its outline
+        if (s.mirror) {
+          s.mirror.aim(x, y, magnify, side);
+          if (changed) {
+            const clip = clipPath(outline);
+            if (clip !== s.clip) {
+              s.lens.style.clipPath = clip;
+              s.clip = clip;
             }
           }
         }
-        lensOn = big;
+
+        const light = lightAt(x, y);
+        // the light moving less than ~0.6° is not visible
+        const key = `${(light[0] * 100).toFixed(0)},${(light[1] * 100).toFixed(0)}`;
+        if (key !== s.light) {
+          s.light = key;
+          s.needOver = true;
+        }
+        if (changed || moved) s.needUnder = s.needOver = true;
+        if (waterNew) s.needUnder = true;
+        if (!due || !(s.needUnder || s.needOver)) continue;
+        drew = true;
+
+        if (gl && s.underBits && s.overBits) {
+          if (useWater && Water.view.frame !== waterUploaded) {
+            gl.water(Water.view.canvas, Water.view.cssW, Water.view.cssH);
+            waterUploaded = Water.view.frame;
+          } else if (!useWater) gl.water(null, 0, 0);
+          frame.x = x;
+          frame.y = y;
+          frame.r = r;
+          frame.height = out[o + 8] ?? r;
+          frame.exponent = out[o + 9] ?? 2;
+          frame.apex = out[o + 10] ?? r;
+          frame.outline.set(outline);
+          frame.light = light;
+          if (s.needUnder) s.underBits.transferFromImageBitmap(gl.render(0, frame));
+          if (s.needOver) s.overBits.transferFromImageBitmap(gl.render(1, frame));
+        } else if (s.under2d && s.over2d) {
+          if (s.needUnder) crop(s.under2d, x, y, magnify, outline);
+          if (s.needOver) {
+            const ctx = s.over2d;
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+            ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            paintLitDrop(ctx, side / 2, side / 2, outline, r, { height: out[o + 8] ?? r, exponent: out[o + 9] ?? 2, apex: out[o + 10] ?? r }, light);
+          }
+        }
+        s.needUnder = s.needOver = false;
+        s.drawn = true;
       }
 
       // drops stir the air the petals fall through (on phones; on desktop the mouse does)
       if (touch && big >= 0) {
         const o = big * STRIDE;
-        const s = Math.hypot(out[o + 3] ?? 0, out[o + 4] ?? 0);
-        api.petals_stir(out[o + 1] ?? 0, out[o + 2] ?? 0, out[o + 3] ?? 0, out[o + 4] ?? 0, s > 30 ? RADIUS * 1.5 : 0);
+        const sp = Math.hypot(out[o + 3] ?? 0, out[o + 4] ?? 0);
+        api.petals_stir(out[o + 1] ?? 0, out[o + 2] ?? 0, out[o + 3] ?? 0, out[o + 4] ?? 0, sp > 30 ? RADIUS * 1.5 : 0);
       }
 
-      // watch the cost: copying from the water's canvas should be a GPU copy; if it reads back, stop
-      if (copyWater && waterNew) {
-        copyTime += performance.now() - t0;
-        copyCount++;
-        if (copyCount === 90) {
-          if (copyTime / copyCount > 3) copyWater = false;
-          copyTime = 0;
-          copyCount = 0;
+      if (drew) {
+        lastDraw = Frame.now;
+        if (waterNew) waterShown = Water.view.frame;
+        // watch what drawing costs here: slow, draw half as often; cheap again, more often
+        costTime += performance.now() - t0;
+        costCount++;
+        if (costCount === 20) {
+          const cost = costTime / costCount;
+          if (cost > 2) pace = Math.min(8, pace * 2);
+          else if (cost < 0.7 && pace > 1) pace /= 2;
+          costTime = 0;
+          costCount = 0;
         }
       }
     },

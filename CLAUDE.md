@@ -17,17 +17,19 @@ Rebuilt from scratch on 3 Dec 2026: physics in **Rust → WebAssembly**, page in
     `motion` (tilt), `visibility`, `page` (`Page.ready` / `Page.shown`), `time` (countdown and programme clock, unit-tested), `env`, `guard`.
   - `water/` — WebGL2 fluid (`fluid.ts`), its GLSL (`shaders.ts`), and the page API `Water.splat / Water.ripple` (`index.ts`).
   - `ui/` — `loader`, `hero` (names, floating orbs), `nav` (top bar, dock, in-page scrolling), `marquee`, `countdown`, `couple`,
-    `programme`, `table` + `lightbox`, `venue` (QR tilt and lift), `petals`, `drops` (the water drops), `mirror` (the lens's live page copy) + `flatten`, `overlay` (the canvas shared by petals
-    and the wet trail), `light`, `plates`, `drawdrop` (drop painter).
+    `programme`, `table` + `lightbox`, `venue` (QR tilt and lift), `petals`, `drops` (the water drops), `dropgl` (their per-pixel optics), `mirror` (each lens's live page copy) + `flatten`,
+    `overlay` (the canvas shared by petals and the wet trail), `music`, `light`, `plates`, `drawdrop` (2D drop painters).
   - `styles/base.css` (tokens, glass, buttons, fixed layers), `styles/sections.css` (every section).
 - `physics/` — Rust crate (`no_std` on wasm32, only dependency `libm`): `spring` (spring pool), `scroll` (time-filtered scroll
   speed/acceleration), `drop` (Rayleigh-mode surface + the loader's drop), `pond` (the page's drops: pinning, sliding,
-  splitting, merging), `buoy` (floating orbs), `petals` (falling plates), `table` (rigid prints).
+  splitting, bridging, merging; per-drop optics from `drop::optics`), `buoy` (floating orbs), `petals` (falling plates), `table` (rigid prints).
   `cargo test` covers each (settling, energy loss, frame-rate independence, area conservation, momentum, no overlap, …).
 - `scripts/build-wasm.mjs` — cargo build to `web/generated/physics.wasm`. Uses the installed wasm32 std if present, otherwise
   rebuilds `core` with `-Zbuild-std` (needs the Rust sources; that is how the offline sandbox builds).
+- `scripts/music-envelope.py` — the music's loudness in three bands for the sound button (ffmpeg + numpy; run once per track).
 - `scripts/perf.mjs` — scrolls with real gestures and prints frame-time percentiles (`PHONE=1` = 390×844 at 4× CPU; `HEADED=1` real GPU).
-- `tests/unit/` (Vitest), `tests/e2e/` (Playwright: 13 screen sizes, QR decode, QR lift, drop carrying + lens, flick-split + merge, couple collapse,
+- `tests/unit/` (Vitest), `tests/e2e/` (Playwright: 13 screen sizes, QR decode, QR lift, drop carrying + lens, flick-split (no new layer, every piece a lens) + merge, tilt slides the drop and moves its glint,
+  music (first tap, pause stays), couple collapse,
   no new layer on the petal shower, dock, table drag/lightbox/toss, reduced motion). Screenshots go to `screenshots/`.
 - `dist/` — the deployable site (generated; not committed). `.github/workflows/site.yml` runs `npm run check` and deploys `dist/`.
 
@@ -53,7 +55,12 @@ and `rustup target add wasm32-unknown-unknown`. `CHROME_PATH=/usr/bin/google-chr
   makes the paint sink downhill; the water follows the finger while scrolling; water drops (all the water there is = one drop of radius 34)
   sit on the screen: touching one lifts it 100 px above the finger until released (a quick tap jiggles it); press-and-hold
   (380 ms) elsewhere calls the biggest. On desktop the biggest drop is the cursor. iOS needs a tap for motion: a small button appears under the hero only if no motion events arrive within 1.2 s.
-- **No helper or instructional text** beyond that iOS motion button. The couple asked to keep the page clean.
+- **Music** (`music.ts`): "Lovely Piano Song" (FreePD, CC0; `web/public/music/`, credits there), looped. It starts on the guest's
+  first tap/click/key anywhere (a phone allows sound only after a gesture) unless that tap is on the sound button; the sound
+  button (black-and-white icon in the top bar, next to Directions, on every layout) plays/pauses; a pause by the guest is final.
+  Quiet while the page is hidden. Plain `<audio>` (no Web Audio, so the iPhone silent switch rules); the icon's three bars are
+  springs pushed by the precomputed loudness envelope; the volume fades on a spring (not on iOS, whose volume is fixed).
+- **No helper or instructional text** beyond that iOS motion button (the sound button is an icon). The couple asked to keep the page clean.
 - **"100% real physics":** every motion runs on a physical model, not keyframes (CSS transitions only for hover colours):
   - Water: WebGL2 stable fluids (advection, vorticity confinement, Jacobi pressure) carrying sap green (dye r), cadmium orange (g),
     titanium white (b), drawn with **Kubelka–Munk** over the paper (`PAINT` in `shaders.ts`). Splat thin (≤ 0.2). Surface ripples:
@@ -69,20 +76,38 @@ and `rustup target add wasm32-unknown-unknown`. `CHROME_PATH=/usr/bin/google-chr
     speed with a meniscus edge; names are masked by the same circle. `Page.ready` (names rise) when the paper starts opening,
     `Page.shown` when the loader is gone. Reduced motion: still paper, removed when loaded.
   - The drops (`drops.ts` + Rust `pond.rs`, up to 6; the loader has its own drop in `drop.rs`). Carried = spring to the
-    finger/mouse. Free: contact-line pinning (clings until tilt beats static pinning ∝ 1/R, then slides with kinetic pinning +
-    viscous drag; small beads stay put), stops at screen edges. Breakup: thrown faster than a Weber threshold (∝ √(34/R)) it
-    splits into 2–3 pieces (water and momentum conserved); dragged too fast it sheds a 12 % bead. Drops that touch coalesce
-    (area and momentum conserved, the held/bigger one survives, ringing). A sliding drop leaves a wet film that dries and the odd
-    tiny bead that evaporates (`overlay`). Outline (`Surface` in `drop.rs`) = Rayleigh modes n = 2, 3, 4,
-    ω ∝ √(n(n−1)(n+2))·R^(−3/2), area conserved, driven by apparent gravity (sag, bulging downhill), its own acceleration and
-    sliding drag. Painted as a clear bead (shadow + caustic outside the outline, dark rim, bright crescent, specular + glint).
-  - The biggest drop is a **lens** (1.8×): `.lens` holds a live copy of the page (`mirror.ts`: cloned under the loader, ids
-    stripped, kept in step by a MutationObserver — layout-changing attributes at once, motion only near the lens; sticky
-    elements positioned by hand; parts far from the lens `visibility: hidden`) clipped by `clip-path` to the drop's outline, over
-    `.lens-water` (the water, magnified, at 1 canvas px per CSS px). Smaller beads magnify the water only. Copy rules: nothing
-    inside the copy may become a layer (3-D transforms flattened by `flatten`, will-change/backdrop off) and nothing may clip
-    the copy's box (overflow, `contain: paint`, an inner clip box): every one of those made Chrome rebuild the lens layer when
-    the page height changed (couple collapse). `.lens-water` stays outside `.lens`; `.lens` keeps a 2 % white background.
+    finger/mouse. Free: contact-line pinning (clings until tilt beats static pinning: ≈ 5° for the 34 px drop, ∝ 1/R, so a
+    14 px bead needs ≈ 12°; the motion sensor reaches 25°), then slides with kinetic pinning + viscous drag; stops at screen
+    edges. Breakup: thrown faster than a Weber threshold (∝ √(34/R)) it splits into 2–3 pieces (water and momentum conserved);
+    dragged too fast it sheds a 12 % bead. Drops whose edges are within 0.9·(r₁ + r₂) are joined by a film and pull together
+    (equal and opposite forces, against pinning), then coalesce on touch (area and momentum conserved, the held/bigger one
+    survives, ringing). A sliding drop leaves a wet film that dries and the odd tiny bead that evaporates (`overlay`). Outline
+    (`Surface` in `drop.rs`) = Rayleigh modes n = 2, 3, 4, ω ∝ √(n(n−1)(n+2))·R^(−3/2), area conserved, driven by tilt (sag,
+    bulging downhill), its own acceleration and sliding drag.
+  - Drop optics (`drop::optics`): contact angle 105° (oleophobic glass), capillary length 48 px (the page's scale: Bond number
+    (r/ℓc)² ≈ 0.5 for the big drop). Profile z(ρ) = h(1 − ρ^s)^½ with h = cap height limited by puddle height 2ℓc·sin(θ/2) and
+    s = 2 + 1.2·Bo (gravity flattens big drops, small ones stay round). Lens magnification = paraxial single-surface
+    1/(1 − (n−1)/n·(h + 3 px)/R_apex): ≈ 1.3× for the 34 px drop, 1.7× at 14 px, up to 2.4× (cap).
+  - **Every drop is a lens**: per slot a `.lens-water` canvas (what is seen through the drop), a `.lens` div with its own live
+    copy of the page (`mirror.ts`: `createMirrors` = one MutationObserver feeding all copies; cloned under the loader, ids
+    stripped; layout-changing attributes copied at once, motion only near that lens; sticky elements positioned by hand; parts
+    far from the lens `visibility: hidden`), magnified by that drop's m and clipped by `clip-path` to its outline, and a `.drop`
+    canvas on top (reflections, rim, shadow, caustic; the touch target). All 6 slots exist from the start, each lens already
+    clipped and aimed (an unclipped copy is a page-sized layer that Chrome swaps out on first use = layer churn).
+  - Per-pixel optics (`dropgl.ts`, Chromium only — Chrome/Samsung Internet/Edge hand OffscreenCanvas WebGL frames to a
+    `bitmaprenderer` canvas without a copy; Safari/Firefox read them back on the CPU): one shared OffscreenCanvas WebGL2 context.
+    Under pass: the eye's ray refracts (Snell, n = 1.333) and lands on the page 3 px below the base; the water is sampled there.
+    Over pass: Fresnel (Schlick) reflection of the room (bright ceiling, darker walls toward the horizon), of the light (an ~8°
+    area light + its core: the glint is the light's reflection) and at grazing angles of the paint around; dark steep rim (what
+    is seen there lies in the drop's own shadow); outside: shadow offset by the height away from the light, caustic disc of
+    radius R·|1 − h/f| (f = n·R_apex/(n − 1)) with the energy conserved. Light: phones = distant light from the top left
+    swinging with tilt (same as the plates); desktop = point light at the mouse, 420 px above the screen. Elsewhere
+    `paintLitDrop` (2D) works out the same optics where they peak (glint where N = half-vector, same shadow/caustic) per drop.
+  - Drop drawing budget: at most every 10.4 ms; the water they show refreshed every other water frame; the water texture is
+    uploaded only when a drop is drawn; if a drawing costs > 2 ms here, they are drawn half as often (down to 1/8). Drawn at
+    1.5 bitmap px per CSS px. Copy rules: nothing inside a copy may become a layer (3-D transforms flattened by `flatten`,
+    will-change/backdrop off) and nothing may clip the copy's box (overflow, `contain: paint`, an inner clip box): every one of
+    those made Chrome rebuild the lens layer when the page height changed (couple collapse). `.lens` keeps a 2 % white background.
   - Photo table: Rust rigid rectangles (mass ∝ area, table Coulomb friction, SAT + clipping contacts, sequential impulses,
     edges). Dealt from a stack (no collisions while dealing) when the table comes into view. Held prints are pulled at the grab
     point (they turn), thrown on release. Rows: 6+5 desktop, 4+4+3 tablet portrait, 3+3+3+2 phones.
@@ -106,6 +131,9 @@ Loader → nav (+ dock on phones) → hero (names, floating photo orb, facts bar
 - **Programme** (20 Nov): 10:30 arrival, 11:00 ceremony, 11:30 blessings & photographs, 12:30 lunch, 14:30 farewell. The event
   window stays 10:00–15:00 (countdown, calendar link, facts bar) — the couple has not confirmed whether to move it to 10:30.
 - Venue shows only the name, "Open in Google Maps" and the QR card (address, phone etc. removed on 20 Nov; kept here for reference).
+- Music (7 Dec): "Lovely Piano Song" (FreePD, CC0). To use another track: replace `web/public/music/lovely-piano-song.mp3`
+  (or change `TRACK`/`ENVELOPE` in `music.ts`), run `scripts/music-envelope.py` on it, update `CREDITS.md`. Only use music
+  that is public domain/CC0 or that the couple has the rights to.
 - Malayalam lines: "വിവാഹം" and "നിങ്ങളെ സ്നേഹപൂർവ്വം ക്ഷണിക്കുന്നു". No RSVP (removed on purpose).
 - Photos in `web/public/photos/`: `hero-bamboo.jpg`, `sreejith-bw.jpg`, `jestina-bw.jpg`, `together-bw.jpg`, `roll-01..05.jpg`,
   `closing.jpg` (Nº 06 and the finale), `roll-07..11.jpg`. Sources ~720×960 (`roll-11.jpg` 439×525); don't show them much larger.
@@ -122,9 +150,10 @@ Loader → nav (+ dock on phones) → hero (names, floating photo orb, facts bar
   The e2e tests check that scrolling the whole phone page, and the petal shower, add or remove no layer. (Desktop Chrome
   culls content thousands of pixels off screen and re-adds it on approach; that is not checked.)
 - **No backdrop blur on large elements** (only nav pill, chips, orb tag, dock).
-- **Lens cost** (headless, 390×844, 4× CPU, software GL, median of 4 interleaved runs): with the lens the page renders ~12–15 %
-  fewer frames over a full scroll; unthrottled ~5 % (JS ≈ 0.2 ms/frame). Most of it is the GPU-side work of the moving copy
-  and the two canvases, which a real phone GPU does far faster than SwiftShader — but check it on the couple's phones.
+- **Drop cost** (headless, 390×844, software GL, median of 4 interleaved runs vs the single-lens build): unthrottled the page
+  renders as many frames (378 vs 356, no frame > 50 ms); at 4× CPU ~14 % fewer. Almost all of it is `transferToImageBitmap`
+  waiting for SwiftShader to run the drop shader (≈ 8 ms here; a trivial frame is 1.5 ms) because headless Chrome composites
+  in software; on a phone GPU this is a handoff. The drawing budget throttles itself if it is ever slow. Check on real phones.
 - **Water budget:** sim 112 / dye 512 / surface 160 / 14 pressure iterations on desktop; 80 / 320 / 120 / 10 on phones; drawn at
   0.6× / 0.5× of CSS pixels; GPU work at most every 10.5 ms (every other frame at 120 Hz). After the loader, if frames average
   slower than 1/42 s it draws at 0.4× with 8 iterations, then uses coarser grids. `scripts/perf.mjs` shows that without the water
