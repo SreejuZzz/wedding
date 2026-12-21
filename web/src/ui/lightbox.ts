@@ -14,6 +14,9 @@ export function initLightbox(motion: boolean): (print: HTMLElement) => void {
   let flying = false;
   /** waiting for the full photo, to measure where it will sit */
   let pending = false;
+  /** when the wait began: past GIVE_UP (a slow network) the photo just shows, loading in place */
+  let since = 0;
+  const GIVE_UP = 2500;
   let from: DOMRect | null = null;
   let last = "";
 
@@ -28,27 +31,40 @@ export function initLightbox(motion: boolean): (print: HTMLElement) => void {
     img.style.transform = "";
   });
 
-  const place = (): void => {
-    if (!from || !x || !y || !s) return;
+  /** Where the photo will sit, from its layout box: it waits at scale(0), so its on-screen box has no size (only its centre). */
+  const place = (): boolean => {
+    if (!from || !x || !y || !s) return true;
     const to = img.getBoundingClientRect();
-    if (to.width === 0) return;
+    const width = img.offsetWidth;
+    if (width === 0) return false;
     // start exactly over the print, then let the springs bring it home
     x.set(from.left + from.width / 2 - (to.left + to.width / 2));
     y.set(from.top + from.height / 2 - (to.top + to.height / 2));
-    s.set(from.width / to.width);
+    s.set(from.width / width);
     x.target = 0;
     y.target = 0;
     s.target = 1;
     flying = true;
+    return true;
   };
+  /** Shows the photo where it is, without a flight. */
+  const settle = (): void => {
+    pending = false;
+    flying = false;
+    img.style.transform = "";
+    last = "";
+  };
+  // a photo that fails to load must not stay hidden at scale(0)
+  img.addEventListener("error", () => {
+    if (pending) settle();
+  });
 
   Ticker.add({
     active: () => flying || pending,
     read() {
-      if (pending && img.complete && img.naturalWidth > 0) {
-        pending = false;
-        place();
-      }
+      if (!pending) return;
+      if (img.complete && img.naturalWidth > 0 && place()) pending = false;
+      else if (performance.now() - since > GIVE_UP) settle();
     },
     write() {
       if (!flying || !x || !y || !s) return;
@@ -76,5 +92,6 @@ export function initLightbox(motion: boolean): (print: HTMLElement) => void {
     if (!fly) return;
     img.style.transform = "scale(0)";
     pending = true;
+    since = performance.now();
   };
 }

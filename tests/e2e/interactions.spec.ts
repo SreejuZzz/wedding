@@ -1,8 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import jsQR from "jsqr";
 import { PNG } from "pngjs";
 import { DESKTOP, MAPS_URL, open, PHONE, scrollToId, watchErrors } from "./helpers";
 
+/** The open viewer's photo: its on-screen width once it has flown in (0 while it waits at scale(0)). */
+const shownWidth = (page: Page): Promise<number> => page.evaluate(() => document.getElementById("lightbox-img")!.getBoundingClientRect().width);
 
 type Touch = (type: "touchStart" | "touchMove" | "touchEnd", x: number, y: number) => Promise<void>;
 
@@ -396,6 +398,8 @@ test.describe("phone", () => {
     await page.touchscreen.tap(x, y);
     await page.waitForTimeout(1000);
     await expect(page.locator("#lightbox")).toBeVisible();
+    // and the photo itself flies in to full size (it once stayed at scale(0): an empty, washed-out screen)
+    await expect.poll(() => shownWidth(page), { timeout: 5000 }).toBeGreaterThan(300);
     await page.locator("#lightbox-close").tap();
     await expect(page.locator("#lightbox")).toBeHidden();
     // a sideways drag throws the print instead
@@ -446,6 +450,7 @@ test.describe("desktop", () => {
     if (!c) return;
     await page.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
     await expect(page.locator("#lightbox")).toBeVisible();
+    await expect.poll(() => shownWidth(page), { timeout: 5000 }).toBeGreaterThan(400);
     await page.waitForTimeout(800);
     await page.keyboard.press("Escape");
     await expect(page.locator("#lightbox")).toBeHidden();
