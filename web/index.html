@@ -34,7 +34,7 @@
 
 <nav class="nav" id="nav" aria-label="Main">
   <div class="nav-inner glass">
-    <a class="monogram" href="#top" aria-label="Back to top">S<i>&amp;</i>J</a>
+    <a class="monogram" href="#top" aria-label="S&amp;J, back to top">S<i>&amp;</i>J</a>
     <ul class="nav-links">
       <li><a href="#couple">The couple</a></li>
       <li><a href="#programme">The day</a></li>
@@ -62,9 +62,10 @@
     <div class="hero-grid">
       <div class="hero-copy">
         <span class="chip glass"><span class="ml" lang="ml">വിവാഹം</span> You’re invited</span>
-        <h1 class="names" aria-label="Sreejith and Jestina">
-          <span class="line" data-split>Sreejith</span>
-          <span class="line"><span class="amp" data-split>&amp;</span><span data-split>Jestina</span></span>
+        <h1 class="names">
+          <span class="sr-only">Sreejith and Jestina</span>
+          <span class="line" aria-hidden="true" data-split>Sreejith</span>
+          <span class="line" aria-hidden="true"><span class="amp" data-split>&amp;</span><span data-split>Jestina</span></span>
         </h1>
         <p class="hero-lede">are getting married, and we’d love to have you there.</p>
       </div>
@@ -201,7 +202,7 @@
         <div><a class="btn btn-ink" href="{{MAPS_URL}}">Open in Google Maps <span class="arrow" aria-hidden="true">→</span></a></div>
       </div>
       <div class="qr-wrap">
-        <a class="qr-card" id="qr-card" href="{{MAPS_URL}}" aria-label="Open directions to Enchanted Woods in Google Maps">
+        <a class="qr-card" id="qr-card" href="{{MAPS_URL}}" aria-label="Getting there: scan for directions, or tap to open Enchanted Woods in Google Maps">
           <p class="label">Getting there</p>
           <span class="qr" id="qr" role="img" aria-label="QR code linking to the venue on Google Maps">{{QR_SVG}}</span>
           <p class="qr-title">Scan for directions</p>
@@ -242,7 +243,7 @@
 
 <dialog class="lightbox" id="lightbox" aria-label="Photograph">
   <button class="btn btn-glass lightbox-close" id="lightbox-close" type="button">Close</button>
-  <img id="lightbox-img" alt="">
+  <img id="lightbox-img" alt="" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==">
 </dialog>
 
 <button class="qr-lift" id="qr-lift" type="button" aria-label="Close the QR code" hidden><span class="qr-veil" id="qr-veil"></span><span class="qr-big" id="qr-big"></span></button>

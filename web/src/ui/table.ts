@@ -13,8 +13,16 @@ import { mulberry } from "../water";
 export function initTable(openPhoto: (print: HTMLElement) => void, motion: boolean): void {
   const desk = $("desk");
   const prints = [...desk.querySelectorAll<HTMLElement>(".print")];
-  // with the table live, a tap opens a print from pointerup; a keyboard press (no pointer: detail 0) opens it here
-  for (const p of prints) p.addEventListener("click", (e) => (!motion || e.detail === 0 ? openPhoto(p) : undefined));
+  // A print opens on its click: a keyboard press (no pointer: detail 0), any click without the live table, or the click
+  // that follows a short, still press (`tapped`, set on pointerup). Never on pointerup itself: on a phone the click
+  // that follows a tap would then land on the open dialog's backdrop and close it at once.
+  let tapped = -1;
+  prints.forEach((p, i) =>
+    p.addEventListener("click", (e) => {
+      if (!motion || e.detail === 0 || tapped === i) openPhoto(p);
+      tapped = -1;
+    }),
+  );
   if (!motion || prints.length === 0) return;
 
   const api = physics.api;
@@ -108,7 +116,7 @@ export function initTable(openPhoto: (print: HTMLElement) => void, motion: boole
       held = -1;
       api.table_release();
       el.classList.remove("is-held");
-      if (e.type === "pointerup" && moved < 8 && performance.now() - start.t < 450) openPhoto(el);
+      tapped = e.type === "pointerup" && moved < 8 && performance.now() - start.t < 450 ? i : -1;
       awake = 2;
     };
     el.addEventListener("pointerup", release);

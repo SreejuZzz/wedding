@@ -380,6 +380,37 @@ test.describe("phone", () => {
     const link = await page.locator('#dock .dock-row:not(.dock-inverse) a[href="#programme"]').boundingBox();
     expect(pill && link && Math.abs(pill.x + pill.width / 2 - (link.x + link.width / 2))).toBeLessThan(3);
   });
+
+  test("a tap on a print opens it and it stays open; a drag does not open it", async ({ page }) => {
+    const errors = watchErrors(page);
+    await open(page);
+    await scrollToId(page, "moments", 20);
+    await page.waitForTimeout(2500);
+    const centre = async (n: number): Promise<[number, number]> => {
+      const b = await page.locator("#desk .print").nth(n).boundingBox();
+      if (!b) throw new Error("print not laid out");
+      return [b.x + b.width / 2, b.y + b.height / 2];
+    };
+    // a finger tap: the click that follows it must not land on the dialog's backdrop and close it
+    const [x, y] = await centre(1);
+    await page.touchscreen.tap(x, y);
+    await page.waitForTimeout(1000);
+    await expect(page.locator("#lightbox")).toBeVisible();
+    await page.locator("#lightbox-close").tap();
+    await expect(page.locator("#lightbox")).toBeHidden();
+    // a sideways drag throws the print instead
+    const [dx, dy] = await centre(2);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: dx, y: dy }] });
+    for (let k = 1; k <= 8; k++) {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: dx + k * 12, y: dy }] });
+      await page.waitForTimeout(16);
+    }
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(800);
+    await expect(page.locator("#lightbox")).toBeHidden();
+    expect(errors).toEqual([]);
+  });
 });
 
 test.describe("desktop", () => {
