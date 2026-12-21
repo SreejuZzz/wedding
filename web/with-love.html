@@ -48,10 +48,10 @@
   <div class="dock-inner glass">
     <span class="dock-pill" id="dock-pill" aria-hidden="true"></span>
     <div class="dock-row">
-      <a href="#news">News</a><a href="#couple">Couple</a><a href="#moments">Photos</a><a href="#finale">Love</a>
+      <a href="#news">News</a><a href="#couple">Couple</a><a href="#moments">Photos</a><a href="#finale">Thanks</a>
     </div>
     <div class="dock-row dock-inverse" id="dock-inverse" aria-hidden="true">
-      <a href="#news" tabindex="-1">News</a><a href="#couple" tabindex="-1">Couple</a><a href="#moments" tabindex="-1">Photos</a><a href="#finale" tabindex="-1">Love</a>
+      <a href="#news" tabindex="-1">News</a><a href="#couple" tabindex="-1">Couple</a><a href="#moments" tabindex="-1">Photos</a><a href="#finale" tabindex="-1">Thanks</a>
     </div>
   </div>
 </nav>
@@ -60,17 +60,17 @@
   <div class="wrap">
     <div class="hero-grid">
       <div class="hero-copy">
-        <span class="chip glass">Happy news</span>
+        <span class="chip glass">Some good news</span>
         <h1 class="names" aria-label="Sreejith and Jestina">
           <span class="line" data-split>Sreejith</span>
           <span class="line"><span class="amp" data-split>&amp;</span><span data-split>Jestina</span></span>
         </h1>
-        <p class="hero-lede">are getting married.</p>
+        <p class="hero-lede">are getting married!</p>
       </div>
       <div class="orb-wrap">
         <figure class="orb" id="hero-orb">
           <span class="orb-ring glass" aria-hidden="true"></span>
-          <img src="photos/hero-bamboo.jpg" alt="Sreejith and Jestina standing together in front of a bamboo grove" width="719" height="959" fetchpriority="high" id="hero-img">
+          <img src="photos/hero-bamboo.jpg" alt="Sreejith and Jestina standing together outdoors" width="719" height="959" fetchpriority="high" id="hero-img">
           <span class="orb-gloss" aria-hidden="true"></span>
           <figcaption class="orb-tag glass">10 · 01 · 2027</figcaption>
         </figure>
@@ -78,7 +78,7 @@
     </div>
     <div class="facts-bar is-short glass plate">
       <div class="fact"><span class="label">The day</span><b>Sunday, 10 January 2027</b></div>
-      <a class="btn btn-ink" href="#news">Read our news <span class="arrow" aria-hidden="true">→</span></a>
+      <a class="btn btn-ink" href="#news">See more <span class="arrow" aria-hidden="true">→</span></a>
     </div>
     <div class="motion-slot" id="motion-slot"></div>
   </div>
@@ -95,8 +95,8 @@
   <div class="wrap">
     <div class="invite-panel glass plate">
       <div class="invite-copy">
-        <p class="label">Our news</p>
-        <h2 class="statement" id="news-title">With full hearts, we are happy to share that we are getting <em>married</em>.</h2>
+        <p class="label">The news</p>
+        <h2 class="statement" id="news-title">Yes, it’s finally happening, and we wanted you to hear it from <em>us</em>.</h2>
       </div>
       <div class="invite-side">
         <div class="odometer" id="odometer" role="timer" aria-live="off">
@@ -105,7 +105,7 @@
           <div class="odo-unit"><div class="odo-digits" data-unit="minutes"></div><span class="label">Min</span></div>
           <div class="odo-unit"><div class="odo-digits" data-unit="seconds"></div><span class="label">Sec</span></div>
         </div>
-        <p class="count-done" id="count-done" hidden></p>
+        <p class="count-done" id="count-done" data-today="It’s today!" hidden></p>
       </div>
     </div>
   </div>
@@ -115,8 +115,8 @@
   <div class="duo-track" id="duo-track">
     <div class="duo-stage" id="duo-stage">
       <div class="duo-titles">
-        <span class="chip glass">The couple</span>
-        <h2 class="sr-only" id="couple-title">Him, her and us</h2>
+        <span class="chip glass">The two of us</span>
+        <h2 class="sr-only" id="couple-title">Sreejith, Jestina and the two of us</h2>
       </div>
       <figure class="duo-card glass" id="duo-groom">
         <span class="duo-word" aria-hidden="true">Him</span>
@@ -131,7 +131,7 @@
       <figure class="duo-card duo-together glass" id="duo-together">
         <span class="duo-word" aria-hidden="true">Us</span>
         <img src="photos/together-bw.jpg" alt="Black and white photo of Jestina and Sreejith smiling, each holding a bouquet" width="639" height="959" loading="lazy">
-        <figcaption><b>Together</b><span class="label">10 · 01 · 2027</span></figcaption>
+        <figcaption><b>The two of us</b><span class="label">10 · 01 · 2027</span></figcaption>
       </figure>
       <div class="duo-progress" aria-hidden="true"><i id="duo-progress"></i></div>
     </div>
@@ -142,24 +142,24 @@
   <div class="wrap">
     <div class="table-head">
       <div>
-        <p class="label">Moments</p>
-        <h2 class="heading" id="moments-title">A table of <em>prints</em></h2>
+        <p class="label">Photos</p>
+        <h2 class="heading" id="moments-title">A few of our <em>favourites</em></h2>
       </div>
-      <button class="btn btn-ink" type="button" id="toss-btn">Toss them</button>
+      <button class="btn btn-ink" type="button" id="toss-btn">Shuffle them</button>
     </div>
     <div class="desk glass" id="desk">
       <div class="desk-prints" id="desk-prints">
-        <button class="print" type="button" data-full="photos/roll-01.jpg"><img src="photos/thumb/roll-01.jpg" alt="Sreejith and Jestina looking at each other beside a brick wall" width="719" height="959" loading="lazy"><span><b>Nº 01</b><em>Brick &amp; vine</em></span></button>
-        <button class="print" type="button" data-full="photos/roll-02.jpg"><img src="photos/thumb/roll-02.jpg" alt="Sreejith and Jestina in front of bamboo leaves" width="719" height="959" loading="lazy"><span><b>Nº 02</b><em>Bamboo</em></span></button>
-        <button class="print" type="button" data-full="photos/roll-03.jpg"><img src="photos/thumb/roll-03.jpg" alt="Sreejith and Jestina smiling under green leaves" width="719" height="959" loading="lazy"><span><b>Nº 03</b><em>Afternoon</em></span></button>
-        <button class="print" type="button" data-full="photos/roll-04.jpg"><img src="photos/thumb/roll-04.jpg" alt="Jestina and Sreejith holding bouquets" width="639" height="959" loading="lazy"><span><b>Nº 04</b><em>Bouquets</em></span></button>
-        <button class="print" type="button" data-full="photos/roll-05.jpg"><img src="photos/thumb/roll-05.jpg" alt="Sreejith and Jestina posing playfully" width="540" height="959" loading="lazy"><span><b>Nº 05</b><em>Mischief</em></span></button>
+        <button class="print" type="button" data-full="photos/roll-01.jpg"><img src="photos/thumb/roll-01.jpg" alt="Sreejith and Jestina looking at each other beside a brick wall" width="719" height="959" loading="lazy"><span><b>Nº 01</b><em>The old wall</em></span></button>
+        <button class="print" type="button" data-full="photos/roll-02.jpg"><img src="photos/thumb/roll-02.jpg" alt="Sreejith and Jestina in front of green leaves" width="719" height="959" loading="lazy"><span><b>Nº 02</b><em>All that green</em></span></button>
+        <button class="print" type="button" data-full="photos/roll-03.jpg"><img src="photos/thumb/roll-03.jpg" alt="Sreejith and Jestina smiling under green leaves" width="719" height="959" loading="lazy"><span><b>Nº 03</b><em>Sunny day</em></span></button>
+        <button class="print" type="button" data-full="photos/roll-04.jpg"><img src="photos/thumb/roll-04.jpg" alt="Jestina and Sreejith holding bouquets" width="639" height="959" loading="lazy"><span><b>Nº 04</b><em>Flowers</em></span></button>
+        <button class="print" type="button" data-full="photos/roll-05.jpg"><img src="photos/thumb/roll-05.jpg" alt="Sreejith and Jestina posing playfully" width="540" height="959" loading="lazy"><span><b>Nº 05</b><em>Being silly</em></span></button>
         <button class="print" type="button" data-full="photos/closing.jpg"><img src="photos/thumb/closing.jpg" alt="Sreejith and Jestina in traditional clothes, smiling at each other" width="719" height="959" loading="lazy"><span><b>Nº 06</b><em>Kasavu</em></span></button>
-        <button class="print" type="button" data-full="photos/roll-07.jpg"><img src="photos/thumb/roll-07.jpg" alt="Sreejith and Jestina with their heads together, smiling at the camera" width="719" height="959" loading="lazy"><span><b>Nº 07</b><em>Side by side</em></span></button>
-        <button class="print" type="button" data-full="photos/roll-08.jpg"><img src="photos/thumb/roll-08.jpg" alt="Sreejith and Jestina standing together with misty hills behind them" width="539" height="959" loading="lazy"><span><b>Nº 08</b><em>Misty hills</em></span></button>
-        <button class="print" type="button" data-full="photos/roll-09.jpg"><img src="photos/thumb/roll-09.jpg" alt="Sreejith and Jestina taking a mirror selfie together" width="722" height="959" loading="lazy"><span><b>Nº 09</b><em>Mirror</em></span></button>
-        <button class="print" type="button" data-full="photos/roll-10.jpg"><img src="photos/thumb/roll-10.jpg" alt="Sreejith and Jestina taking a selfie on a lawn, Jestina in a red and black saree" width="719" height="959" loading="lazy"><span><b>Nº 10</b><em>On the lawn</em></span></button>
-        <button class="print" type="button" data-full="photos/roll-11.jpg"><img src="photos/thumb/roll-11.jpg" alt="Jestina resting her chin on her hand beside a smiling Sreejith" width="439" height="525" loading="lazy"><span><b>Nº 11</b><em>Snapshot</em></span></button>
+        <button class="print" type="button" data-full="photos/roll-07.jpg"><img src="photos/thumb/roll-07.jpg" alt="Sreejith and Jestina with their heads together, smiling at the camera" width="719" height="959" loading="lazy"><span><b>Nº 07</b><em>Heads together</em></span></button>
+        <button class="print" type="button" data-full="photos/roll-08.jpg"><img src="photos/thumb/roll-08.jpg" alt="Sreejith and Jestina standing together with misty hills behind them" width="539" height="959" loading="lazy"><span><b>Nº 08</b><em>Up in the hills</em></span></button>
+        <button class="print" type="button" data-full="photos/roll-09.jpg"><img src="photos/thumb/roll-09.jpg" alt="Sreejith and Jestina taking a mirror selfie together" width="722" height="959" loading="lazy"><span><b>Nº 09</b><em>Mirror selfie</em></span></button>
+        <button class="print" type="button" data-full="photos/roll-10.jpg"><img src="photos/thumb/roll-10.jpg" alt="Sreejith and Jestina taking a selfie on a lawn, Jestina in a red and black saree" width="719" height="959" loading="lazy"><span><b>Nº 10</b><em>On the grass</em></span></button>
+        <button class="print" type="button" data-full="photos/roll-11.jpg"><img src="photos/thumb/roll-11.jpg" alt="Jestina resting her chin on her hand beside a smiling Sreejith" width="439" height="525" loading="lazy"><span><b>Nº 11</b><em>Just us</em></span></button>
       </div>
     </div>
   </div>
@@ -175,7 +175,7 @@
       </figure>
       <div class="finale-copy">
         <p class="label">With love</p>
-        <h2 class="finale-line" id="finale-title">Your love and <em>blessings</em> mean the world to us.</h2>
+        <h2 class="finale-line" id="finale-title">Thanks for being happy for <em>us</em>.</h2>
         <p class="signature">Sreejith &amp; Jestina</p>
       </div>
     </div>

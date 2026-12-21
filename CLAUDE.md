@@ -9,16 +9,17 @@ Rebuilt from scratch on 3 Dec 2026: physics in **Rust → WebAssembly**, page in
 ## Two sites (7 Dec)
 
 - **Invitation** `web/index.html` → https://wedding.matteblack.in (this repo's GitHub Pages): everything below.
-- **Announcement** `web/with-love.html` → https://sreejuzzz.github.io/Wed/, a separate site, for the people the
+- **Announcement** `web/with-love.html` → https://wed.matteblack.in (repo SreejuZzz/Wed; its custom domain is set in that
+  repo's Pages settings, GoDaddy CNAME `wed` → `sreejuzzz.github.io`), a separate site, for the people the
   couple is not inviting ("just share the joy", English only, no Malayalam): names, "are getting married", the day (Sunday,
-  10 January 2027), countdown, the couple story, the table of prints, music and the water drop, a closing "Your love and
-  blessings mean the world to us." **It must never carry where or when exactly, or lead to the invitation:** no venue, map,
+  10 January 2027), countdown, the couple story, the table of prints, music and the water drop, a closing "Thanks for
+  being happy for us." **It must never carry where or when exactly, or lead to the invitation:** no venue, map,
   QR, programme, time of day, calendar link or blessings shower; every link is in-page (`#…`); `noindex`. The two sites are
   built separately from the same source (`vite build` → `dist/`, `vite build --mode announcement` → `dist-announcement/`, where
   `with-love.html` becomes `index.html`; `SITES` in `vite.config.ts`: the invitation writes its `CNAME`, the announcement has
   no custom domain and ships `deploy/announcement-pages.yml` as `.github/workflows/pages.yml`), so neither site contains the
   other's page. The JS and CSS are shared source, so **no venue text in code**: page-specific words live in each page's HTML (e.g. the countdown's
-  "Today, at Enchanted Woods." is `data-today` on the invitation's `#count-done`). `tests/e2e/announcement.spec.ts` scans the
+  "It’s today! See you at Enchanted Woods." is `data-today` on the invitation's `#count-done`). `tests/e2e/announcement.spec.ts` scans the
   announcement HTML, every asset it loads, its visible text and every text file in `dist-announcement/` for the venue, address,
   map/calendar links and the times, and checks `dist/` has no `with-love.html`.
   Modules start only if their section exists (`has()` in `main.ts`); the dock reads its sections from its own links
@@ -27,8 +28,9 @@ Rebuilt from scratch on 3 Dec 2026: physics in **Rust → WebAssembly**, page in
   the source) as one commit to `main` of `SreejuZzz/Wed` (variable `ANNOUNCEMENT_REPO`), whose workflow publishes it (Pages
   source: GitHub Actions), using the secret `ANNOUNCEMENT_TOKEN` (fine-grained, that repo only, Contents + Workflows read/write);
   without the secret it warns and skips. The old `wedding.matteblack.in/with-love.html` was removed on purpose.
-  (marriage.matteblack.in was planned first; the couple chose the github.io address on 7 Dec.)
-- Caveat told to the couple: from `sreejuzzz.github.io/Wed/`, trying `sreejuzzz.github.io/wedding` redirects to the invitation.
+  (marriage.matteblack.in was planned first, then sreejuzzz.github.io/Wed/; wed.matteblack.in since 21 Dec, and the old
+  github.io address redirects there. With a workflow-published site GitHub ignores a CNAME file, so the build ships none.)
+- Caveat told to the couple: `wed` and `wedding` look alike, so someone with the announcement link could guess the invitation.
 
 ## Layout of this repo
 
@@ -153,8 +155,12 @@ and `rustup target add wasm32-unknown-unknown`. `CHROME_PATH=/usr/bin/google-chr
 ## Page sections (top to bottom)
 
 Loader → nav (+ dock on phones) → hero (names, floating photo orb, facts bar) → marquee → invitation + countdown + Add to calendar
-→ "Him / Her / Us" pinned 3D scroll story → programme rail → "A table of prints" → venue (name, map button, QR card) → finale with
-"Shower your blessings" → footer.
+→ "Him / Her / Us" pinned 3D scroll story → programme rail ("How the day goes") → photo table ("A few of our favourites") → venue
+(name, map button, QR card) → finale with "Send your blessings" → footer.
+
+**Wording (21 Dec):** the couple found the old copy "so AI"; everything is now short, plain and warm, as both of them ("we"),
+the way they talk. No bamboo forest or river (they called it irrelevant), no invented story details, no flowery lines.
+Keep new copy in that voice.
 
 - The couple story is one-way: progress is the furthest point reached; past 90 % it completes itself. Once merged and the page has
   been still 0.3 s (no finger down), the 300vh track collapses to one screen (`.is-merged`) and the scroll position moves by exactly the
