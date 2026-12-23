@@ -126,6 +126,8 @@ section { scroll-margin-top: 96px; }
 .drop-bend { position: fixed; left: 0; top: 0; z-index: 171; pointer-events: none; will-change: transform; transform: translate3d(-9999px, 0, 0); }
 .drop { position: fixed; left: 0; top: 0; z-index: 172; pointer-events: none; will-change: transform; transform: translate3d(-9999px, 0, 0); }
 .drop.is-touchable { pointer-events: auto; touch-action: none; }
+/* the glass layer (WebGL): the light on the drops, and the soap bubbles in front of everything but the loader */
+.glass-fx { position: fixed; top: 0; left: 0; width: 100%; height: 100vh; height: 100lvh; pointer-events: none; z-index: 173; }
 /* the lens on the biggest drop: a live copy of the page at 1.8×, painted flat into the lens's one layer
    (nothing inside it is composited, so Chrome never splits it into layers that come and go); the magnified
    water is a canvas just beneath it, clipped to the same outline. The drop-shaped clip-path is the only clip:

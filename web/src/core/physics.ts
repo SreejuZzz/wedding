@@ -53,6 +53,17 @@ interface Exports {
   petals_step(dt: number): number;
   petals_out_ptr(): number;
   petals_clear(): void;
+  bubbles_config(w: number, h: number, target: number, rMin: number, rMax: number): void;
+  bubbles_gravity(gx: number, gy: number): void;
+  bubbles_obstacle(i: number, x: number, y: number, r: number, vx: number, vy: number): void;
+  bubbles_stir(x: number, y: number, vx: number, vy: number, radius: number): void;
+  bubbles_poke(x: number, y: number): number;
+  bubbles_step(dt: number): number;
+  bubbles_capacity(): number;
+  bubbles_count(): number;
+  bubbles_out_ptr(): number;
+  bubbles_pops_ptr(): number;
+  bubbles_clear(): void;
   table_size(w: number, h: number): void;
   table_add(x: number, y: number, a: number, hw: number, hh: number): number;
   table_home(id: number, x: number, y: number, a: number, hw: number, hh: number): void;

@@ -220,10 +220,10 @@ impl Bubbles {
                 u += amp * ky * sx * cy;
                 v -= amp * kx * cx * sy;
             }
-            // the updraft rises against gravity
-            let gn = sqrt(self.gx * self.gx + self.gy * self.gy).max(1e-3);
-            u -= UPDRAFT / M_PER_PX * self.air * self.gx / gn;
-            v -= UPDRAFT / M_PER_PX * self.air * self.gy / gn;
+            // the updraft rises straight up the room: across the screen only as much as the screen is upright
+            // (the in-plane gravity, in g, is that same fraction)
+            u -= UPDRAFT / M_PER_PX * self.air * self.gx;
+            v -= UPDRAFT / M_PER_PX * self.air * self.gy;
         }
         for s in self.stirs.iter() {
             if s.radius <= 0.0 {

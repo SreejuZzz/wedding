@@ -3,9 +3,10 @@ import { clamp, REDUCED } from "./env";
 /**
  * Phone tilt, relative to how the guest is holding it: the baseline drifts slowly (τ = 4 s) toward the
  * current attitude, so any comfortable angle reads as level and only a deliberate tilt moves things.
- * x, y are about −1…1 (sine of the tilt from the baseline, scaled so ±25° is ±1).
+ * x, y are about −1…1 (sine of the tilt from the baseline, scaled so ±25° is ±1). beta, gamma are the raw
+ * attitude (degrees, DeviceOrientationEvent), for what follows true gravity (the bubbles).
  */
-export const Motion = { x: 0, y: 0, live: false };
+export const Motion = { x: 0, y: 0, live: false, beta: 0, gamma: 0 };
 
 type PermissionAsk = () => Promise<"granted" | "denied">;
 
@@ -26,6 +27,8 @@ function onOrientation(e: DeviceOrientationEvent): void {
   baseBeta += (e.beta - baseBeta) * k;
   baseGamma += (e.gamma - baseGamma) * k;
   const toUnit = (deg: number): number => clamp(Math.sin((deg * Math.PI) / 180) / Math.sin((25 * Math.PI) / 180), -1, 1);
+  Motion.beta = e.beta;
+  Motion.gamma = e.gamma;
   Motion.x = toUnit(e.gamma - baseGamma);
   Motion.y = toUnit(e.beta - baseBeta);
   Motion.live = true;

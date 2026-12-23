@@ -4,6 +4,8 @@ import { Page } from "../core/page";
 import { physics } from "../core/physics";
 import { Pointer } from "../core/pointer";
 import { Frame, Ticker } from "../core/ticker";
+import { Glass } from "../glass";
+import { roomLight } from "../glass/light";
 import { Water } from "../water";
 import { paintWaterDrop, tracePath } from "./drawdrop";
 import { createMirrors, type Mirror } from "./mirror";
@@ -18,8 +20,6 @@ const STRIDE = 12;
 const PAPER = "#F7F6F2";
 /** one sine of tilt from the phone: Motion's ±1 is ±25° */
 const TILT = Math.sin((25 * Math.PI) / 180);
-/** on desktop the light is a point at the mouse, this far above the screen (CSS px) */
-const LAMP_HEIGHT = 420;
 const SVG = "http://www.w3.org/2000/svg";
 
 interface Slot {
@@ -41,6 +41,8 @@ interface Slot {
   radius: number;
   shape: Float32Array;
   drawn: boolean;
+  /** the glass layer has this drop's solved profile */
+  profiled: boolean;
   needOver: boolean;
   needUnder: boolean;
 }
@@ -114,7 +116,7 @@ export function initDrops(): void {
     // something drawn from the start, so the canvas is a layer before the loader lifts
     ctx.fillRect(0, 0, 1, 1);
     ctx.clearRect(0, 0, 1, 1);
-    const slot: Slot = { refract: null, image: null, displace: null, under: null, lens: null, mirror: null, over, ctx, pos: "", clip: "", light: "", radius: -1, shape: new Float32Array(outlineLength), drawn: false, needOver: true, needUnder: true };
+    const slot: Slot = { refract: null, image: null, displace: null, under: null, lens: null, mirror: null, over, ctx, pos: "", clip: "", light: "", radius: -1, shape: new Float32Array(outlineLength), drawn: false, profiled: false, needOver: true, needUnder: true };
     if (filters) {
       const filter = document.createElementNS(SVG, "filter");
       filter.id = `drop-bend-${i}`;
@@ -398,24 +400,7 @@ export function initDrops(): void {
     ctx.restore();
   };
 
-  /** The direction toward the light for a drop at (x, y): x right, y down, z out of the screen. */
-  const lightAt = (x: number, y: number): [number, number, number] => {
-    let lx: number;
-    let ly: number;
-    let lz: number;
-    if (!touch && Pointer.active) {
-      lx = Pointer.x - x;
-      ly = Pointer.y - y;
-      lz = LAMP_HEIGHT;
-    } else {
-      // a distant light from the top left, swinging with the phone's tilt (the glass plates use the same one)
-      lx = -0.55 + (Motion.live ? Motion.x : 0) * 0.6;
-      ly = -0.7 + (Motion.live ? Motion.y : 0) * 0.6;
-      lz = 1;
-    }
-    const n = Math.hypot(lx, ly, lz);
-    return [lx / n, ly / n, lz / n];
-  };
+  const lightAt = roomLight;
   const solved = new Map<number, { profile: Profile; apex: number; magnify: number }>();
   const shapeOf = (r: number): { profile: Profile; apex: number; magnify: number } => {
     const key = Math.round(r * 4) / 4;
@@ -505,8 +490,13 @@ export function initDrops(): void {
           s.radius = r;
           if (s.refract) requestMap(s, r);
           s.needOver = true;
+          s.profiled = false;
         }
         const shape = shapeOf(s.radius);
+        if (!s.profiled && Glass.ok) {
+          Glass.profile(i, s.radius, shape.profile.heights);
+          s.profiled = true;
+        }
         const outline = outlineOf(i);
         const changed = reshaped(i, s.shape) || !s.drawn;
         if (changed) {
@@ -527,6 +517,18 @@ export function initDrops(): void {
           s.needOver = true;
         }
         if (s.under && (moved || waterNew)) s.needUnder = true;
+        if (Glass.ok) {
+          // the glass layer draws the light on the water (each frame: it is cheap there); the 2D canvas stays
+          // blank (cleared once) as the finger's target
+          Glass.drop(i, x, y, s.radius, outline, light);
+          if (s.drawn && s.needOver) {
+            s.ctx.setTransform(1, 0, 0, 1, 0, 0);
+            s.ctx.clearRect(0, 0, s.over.width, s.over.height);
+          }
+          s.needOver = false;
+          s.drawn = true;
+          if (!(s.under && s.needUnder && due)) continue;
+        }
         if (!due || !(s.needOver || (s.under && s.needUnder))) continue;
         drew = true;
         if (s.under && s.needUnder) {

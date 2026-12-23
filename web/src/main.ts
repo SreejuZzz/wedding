@@ -5,10 +5,12 @@ import { guard } from "./core/guard";
 import { initMotion } from "./core/motion";
 import { Page } from "./core/page";
 import { physics } from "./core/physics";
+import { initGlass, Glass } from "./glass";
 import { initWater, Water } from "./water";
 import { initCountdown } from "./ui/countdown";
 import { initCouple } from "./ui/couple";
 import { initDrops } from "./ui/drops";
+import { initBubbles } from "./ui/bubbles";
 import { initBuoys, initNames, initOrb } from "./ui/hero";
 import { initLight } from "./ui/light";
 import { initLightbox } from "./ui/lightbox";
@@ -77,8 +79,14 @@ async function boot(): Promise<void> {
   }
 
   guard("music", () => initMusic(motion));
-  // the drops and their lens are set up under the loader, so their layers exist before anything is on screen
-  if (motion) guard("drops", initDrops);
+  // the glass layer, the drops and their lens are set up under the loader, so their layers exist before
+  // anything is on screen; the glass draws after the drops and bubbles have moved each frame
+  if (motion) {
+    guard("glass", initGlass);
+    guard("drops", initDrops);
+    guard("bubbles", initBubbles);
+    guard("glass-frame", () => Glass.start());
+  }
   // the overlay draws last each frame, after the petals and the drops have moved
   guard("overlay", initOverlay);
   await guard("loader", () => runLoader(tasks, motion));
