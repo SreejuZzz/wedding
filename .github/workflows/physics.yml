@@ -1,6 +1,7 @@
-# Compiles the physics (Rust → WebAssembly) on any branch but main and keeps physics.wasm as a download,
-# for working copies that can't install the wasm32 target (e.g. an offline sandbox): fetch it with
-# `gh run download -n physics-wasm -D web/generated`. Deploys nothing.
+# Compiles the physics (Rust → WebAssembly) on any branch but main, for working copies that can't install the
+# wasm32 target (e.g. a sandbox): physics.wasm is kept as a download and pushed, alone, to the branch
+# wasm/<branch> (`git fetch origin wasm/<branch> && git show FETCH_HEAD:physics.wasm > web/generated/physics.wasm`).
+# Deploys nothing.
 name: Physics (WebAssembly)
 
 on:
@@ -12,7 +13,7 @@ on:
       - ".github/workflows/physics.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   wasm:
@@ -40,3 +41,12 @@ jobs:
           name: physics-wasm
           path: web/generated/physics.wasm
           if-no-files-found: error
+
+      - name: Push physics.wasm to wasm/<branch>
+        run: |
+          mkdir /tmp/out && cp web/generated/physics.wasm /tmp/out/ && cd /tmp/out
+          git init -q -b wasm
+          git add physics.wasm
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "physics.wasm for ${GITHUB_REF_NAME} at ${GITHUB_SHA::7}"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/wasm/${GITHUB_REF_NAME}"
