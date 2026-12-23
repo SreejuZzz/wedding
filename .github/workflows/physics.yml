@@ -1,0 +1,42 @@
+# Compiles the physics (Rust → WebAssembly) on any branch but main and keeps physics.wasm as a download,
+# for working copies that can't install the wasm32 target (e.g. an offline sandbox): fetch it with
+# `gh run download -n physics-wasm -D web/generated`. Deploys nothing.
+name: Physics (WebAssembly)
+
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - "physics/**"
+      - "scripts/build-wasm.mjs"
+      - ".github/workflows/physics.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  wasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust with the WebAssembly target
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add wasm32-unknown-unknown
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Test and build the physics
+        run: |
+          cargo test --manifest-path physics/Cargo.toml -q
+          node scripts/build-wasm.mjs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: physics-wasm
+          path: web/generated/physics.wasm
+          if-no-files-found: error

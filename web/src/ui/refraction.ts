@@ -3,14 +3,19 @@
  *
  * The drop's surface is the Young–Laplace profile solved in drop.rs (`optics`: its height above the glass at
  * even steps from the centre to the rim, seen from above). The eye
- * looks straight down (the screen faces the guest); its ray refracts at the surface (Snell, n = 1.333) and
- * travels through the water to the page, `DEPTH` px below the drop's base (the cover glass). The page point
+ * looks straight down (the screen faces the guest); its ray refracts at the surface (Snell, n = 1.333),
+ * travels through the water to the drop's base, refracts again into the phone's cover glass (n = 1.52,
+ * `GLASS` px thick) and reaches the page under it. The page point
  * it lands on is what the guest sees at that spot: near the centre that is a magnified view (the paraxial
  * magnification of the drop as a lens); toward the steep rim the view is compressed, like a fisheye.
  */
 
 export const N_WATER = 1.333;
-export const DEPTH = 3;
+/** the phone's cover glass (drop.rs `GLASS`, `N_GLASS`): CSS px at the drop's scale, and its index */
+export const GLASS = 9.8;
+export const N_GLASS = 1.52;
+/** the glass as the water that bends a near-axis ray the same: t·n_w/n_g */
+export const DEPTH = (GLASS * N_WATER) / N_GLASS;
 /** seen from above, the 105° contact line is vertical; keep the slope finite (tan 85°) */
 const MAX_SLOPE = 11.4;
 
@@ -61,8 +66,12 @@ export function refractionOffset(px: number, py: number, p: Profile): [number, n
   const a = eta * nz - Math.sqrt(k);
   const tr = a * nr; // radial component (negative: toward the centre)
   const tz = -eta + a * nz;
-  const travel = (z + DEPTH) / Math.max(-tz, 0.05);
-  const along = tr * travel;
+  // through the water to the base, then into the glass (Snell again at its flat top: n_w sin θ_w = n_g sin θ_g)
+  const down = Math.max(-tz, 0.05);
+  const sinW = Math.min(Math.abs(tr) / Math.hypot(tr, tz), 1);
+  const sinG = (N_WATER / N_GLASS) * sinW;
+  const inGlass = GLASS * (sinG / Math.sqrt(1 - sinG * sinG));
+  const along = tr * (z / down) + Math.sign(tr) * inGlass;
   return [(px / d) * along, (py / d) * along];
 }
 

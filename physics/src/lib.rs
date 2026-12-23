@@ -7,6 +7,7 @@
 
 #![cfg_attr(target_arch = "wasm32", no_std)]
 
+pub mod bubbles;
 pub mod buoy;
 pub mod drop;
 pub mod math;
@@ -34,6 +35,7 @@ static mut POND: pond::Pond = pond::Pond::new();
 static mut BUOYS: buoy::Buoys = buoy::Buoys::new();
 static mut PETALS: petals::Petals = petals::Petals::new();
 static mut TABLE: table::Table = table::Table::new();
+static mut BUBBLES: bubbles::Bubbles = bubbles::Bubbles::new();
 
 // The page is single-threaded and calls these one at a time, so each `static mut` has exactly one
 // user at any moment. These accessors keep the `unsafe` in one place.
@@ -60,6 +62,9 @@ fn petals() -> &'static mut petals::Petals {
 }
 fn table() -> &'static mut table::Table {
     unsafe { &mut *addr_of_mut!(TABLE) }
+}
+fn bubbles() -> &'static mut bubbles::Bubbles {
+    unsafe { &mut *addr_of_mut!(BUBBLES) }
 }
 
 /* ---------- springs ---------- */
@@ -355,4 +360,64 @@ pub extern "C" fn table_step(dt: f32) -> i32 {
 #[no_mangle]
 pub extern "C" fn table_out_ptr() -> *const f32 {
     table().out.as_ptr()
+}
+
+/* ---------- soap bubbles ---------- */
+/// The screen (CSS px), how many bubbles to keep on it, and their radius range (px).
+#[no_mangle]
+pub extern "C" fn bubbles_config(w: f32, h: f32, target: u32, r_min: f32, r_max: f32) {
+    let b = bubbles();
+    b.w = w;
+    b.h = h;
+    b.target = (target as usize).min(bubbles::MAX_BUBBLES);
+    b.r_min = r_min;
+    b.r_max = r_max.max(r_min);
+}
+/// Gravity in the screen's plane, in g (x right, y down).
+#[no_mangle]
+pub extern "C" fn bubbles_gravity(gx: f32, gy: f32) {
+    let b = bubbles();
+    b.gx = gx;
+    b.gy = gy;
+}
+/// A wet thing bubbles bounce off (a drop): slot i, radius 0 to remove.
+#[no_mangle]
+pub extern "C" fn bubbles_obstacle(i: u32, x: f32, y: f32, r: f32, vx: f32, vy: f32) {
+    if let Some(o) = bubbles().obstacles.get_mut(i as usize) {
+        *o = bubbles::Obstacle { x, y, r, vx, vy };
+    }
+}
+#[no_mangle]
+pub extern "C" fn bubbles_stir(x: f32, y: f32, vx: f32, vy: f32, radius: f32) {
+    bubbles().stir(x, y, vx, vy, radius)
+}
+/// A dry finger at (x, y): pops the bubble there. Returns its index, or -1.
+#[no_mangle]
+pub extern "C" fn bubbles_poke(x: f32, y: f32) -> i32 {
+    bubbles().poke(x, y)
+}
+/// Steps the bubbles; returns how many popped (their bursts are in `bubbles_pops_ptr`).
+#[no_mangle]
+pub extern "C" fn bubbles_step(dt: f32) -> u32 {
+    bubbles().step(dt) as u32
+}
+#[no_mangle]
+pub extern "C" fn bubbles_capacity() -> u32 {
+    bubbles::MAX_BUBBLES as u32
+}
+#[no_mangle]
+pub extern "C" fn bubbles_count() -> u32 {
+    bubbles().count() as u32
+}
+#[no_mangle]
+pub extern "C" fn bubbles_out_ptr() -> *const f32 {
+    bubbles().out.as_ptr()
+}
+#[no_mangle]
+pub extern "C" fn bubbles_pops_ptr() -> *const f32 {
+    bubbles().pops.as_ptr()
+}
+#[no_mangle]
+pub extern "C" fn bubbles_clear() {
+    bubbles().clear()
 }

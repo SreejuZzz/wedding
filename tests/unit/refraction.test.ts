@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEPTH, displacementMap, N_WATER, refractionOffset, type Profile } from "../../web/src/ui/refraction";
+import { DEPTH, displacementMap, GLASS, N_GLASS, N_WATER, refractionOffset, type Profile } from "../../web/src/ui/refraction";
 
 /**
  * A drop that is a spherical cap (what surface tension alone makes: drop.rs's solver gives this for small
@@ -16,7 +16,7 @@ function cap(r: number): Profile & { height: number; apex: number } {
 const BIG = cap(34);
 const SMALL = cap(14);
 
-/** The paraxial magnification of a single spherical surface over a page DEPTH below the base. */
+/** The paraxial magnification of a single spherical surface over a page under the cover glass (DEPTH of water-equivalent). */
 const paraxial = (d: { height: number; apex: number }): number => 1 / (1 - ((N_WATER - 1) / N_WATER) * ((d.height + DEPTH) / d.apex));
 
 describe("refraction through a water drop", () => {
@@ -78,5 +78,14 @@ describe("refraction through a water drop", () => {
     // outside the drop: no displacement
     expect(map.data[0]).toBe(128);
     expect(map.data[1]).toBe(128);
+  });
+});
+
+describe("the cover glass under the drop", () => {
+  it("counts the glass as the water it bends like near the axis, so the drop magnifies more", () => {
+    expect(N_GLASS).toBeGreaterThan(N_WATER);
+    // a slab of thickness t and index n_g shifts a near-axis ray from water like t·n_w/n_g of water
+    expect(DEPTH).toBeCloseTo((GLASS * N_WATER) / N_GLASS, 6);
+    expect(paraxial(BIG)).toBeGreaterThan(1 / (1 - ((N_WATER - 1) / N_WATER) * (BIG.height / BIG.apex)));
   });
 });

@@ -33,8 +33,13 @@ const CONTACT_ANGLE: f32 = 105.0 * core::f32::consts::PI / 180.0;
 /// capillary length √(γ/ρg) in CSS px: the page's scale, chosen so the biggest drop (r = 34) has a Bond
 /// number (r/ℓc)² ≈ 0.5: slightly flattened by its weight; small drops are near-perfect spherical caps
 pub const CAPILLARY: f32 = 48.0;
-/// what the drop magnifies lies this far below its base (the cover glass), in px
-const DEPTH: f32 = 3.0;
+/// The page lies under the phone's cover glass (about 0.55 mm, assumed: phone cover glass is 0.4–0.8 mm),
+/// here in CSS px at the page's scale (ℓc = 48 px stands for water's 2.7 mm), and its refractive index.
+pub const GLASS: f32 = 9.8;
+pub const N_GLASS: f32 = 1.52;
+/// the glass as the water it bends like, near the axis (a slab of thickness t and index n_g shifts a
+/// paraxial ray from water like t·n_w/n_g of water)
+const DEPTH: f32 = GLASS * N_WATER / N_GLASS;
 const MAGNIFY_MAX: f32 = 2.4;
 /// samples of the profile, from the centre (ρ = 0) to the widest point seen from above (ρ = 1)
 pub const PROFILE: usize = 64;
@@ -46,7 +51,8 @@ pub struct Optics {
     pub height: f32,
     /// radius of curvature at the top (px)
     pub apex: f32,
-    /// the paraxial magnification at the centre: 1 / (1 − (n − 1)/n · (height + DEPTH)/apex)
+    /// the paraxial magnification at the centre: 1 / (1 − (n − 1)/n · (height + DEPTH)/apex), DEPTH being the
+    /// cover glass as the water it bends like
     pub magnify: f32,
     /// height above the glass at ρ = i/(PROFILE − 1) of the outline radius (the upper surface, single-valued)
     pub profile: [f32; PROFILE],
