@@ -48,8 +48,9 @@ vec3 room(vec3 d) {
     float bars = max(smoothstep(0.022, 0.010, abs(a)), smoothstep(0.022, 0.010, abs(b)));
     c = mix(c, vec3(9.0, 9.4, 10.0), pane * (1.0 - 0.9 * bars));
   }
-  // a lamp off to one side of it: a bulb is ~100× a screen's white, so even water's 2 % shows as a glint
-  vec3 lamp = normalize(u_light + 0.85 * e1 - 0.35 * e2);
+  // a lamp beside it, further toward the light's side: a bulb is ~100× a screen's white, so even water's 2 %
+  // shows as a glint
+  vec3 lamp = normalize(u_light + vec3(-0.2, -0.13, 0.0));
   float l = dot(d, lamp);
   c += vec3(130.0, 110.0, 80.0) * smoothstep(0.9975, 0.9990, l) + vec3(0.9, 0.75, 0.55) * smoothstep(0.985, 0.9985, l) * 0.6;
   return c;

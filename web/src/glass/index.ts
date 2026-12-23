@@ -44,6 +44,12 @@ interface GlassApi {
   drop(slot: number, x: number, y: number, r: number, outline: ArrayLike<number>, light: Vec3): void;
   /** Queues a bubble (or a burst) for this frame. */
   bubble(job: BubbleJob): void;
+  /**
+   * Something queued this frame looks different from the last drawing: draw again (otherwise the last one
+   * stays). `soft` changes (a drifting bubble) may wait a frame or two on a struggling device; others (a drop
+   * under a finger) never wait.
+   */
+  invalidate(soft?: boolean): void;
   /** Starts drawing each frame: call after the drops and bubbles have joined the frame loop, so it draws after them. */
   start(): void;
   /** seconds, for the films' swirl */
@@ -55,11 +61,15 @@ const idle = (): void => undefined;
 /**
  * The glass layer: one screen-sized WebGL2 canvas above the page that draws the light on the water drops
  * (and the soap bubbles in front of it all). It is made and cleared under the loader, so it is a layer from
- * the start. Each frame the drops and bubbles queue what they need; the layer draws once, after them, and
- * sleeps (one last clear) when there is nothing to draw. Without WebGL2 `ok` stays false and the drops keep
+ * the start. Each frame the drops and bubbles queue what they need, and say when it changed; the layer draws
+ * once, after them, only when something did (a still drop over a scrolling page needs no new drawing: the
+ * page moves under it), and clears one last time when nothing is left. Phones draw at 1.5 px per CSS px
+ * (the light is soft; that saves almost half the pixels at 2×), desktops at up to 2. Like the water, it adapts
+ * to a struggling device: if frames average slower than 1/50 s (it cannot hold 60 a second) it draws at 1× and redraws drifting bubbles at
+ * most 30 times a second (a drop under a finger still every frame). Without WebGL2 `ok` stays false and the drops keep
  * their 2D painter.
  */
-export const Glass: GlassApi = { ok: false, profile: idle, drop: idle, bubble: idle, start: idle, time: 0 };
+export const Glass: GlassApi = { ok: false, profile: idle, drop: idle, bubble: idle, invalidate: idle, start: idle, time: 0 };
 
 const compile = (gl: WebGL2RenderingContext, type: number, src: string): WebGLShader => {
   const s = gl.createShader(type);
@@ -175,8 +185,15 @@ export function initGlass(): void {
 
   let width = 0;
   let height = 0;
+  let dirty = true;
+  let urgent = true;
+  const touch = matchMedia("(pointer: coarse)").matches;
+  /** frames have been slow for a while (an exponential average of their length, s) */
+  let average = 1 / 60;
+  let slow = false;
+  let lastDraw = 0;
   const resize = (): void => {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = slow ? 1 : Math.min(window.devicePixelRatio || 1, touch ? 1.5 : 2);
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
     if (w === width && h === height && canvas.width === Math.round(w * dpr)) return;
@@ -184,6 +201,7 @@ export function initGlass(): void {
     height = h;
     canvas.width = Math.max(1, Math.round(w * dpr));
     canvas.height = Math.max(1, Math.round(h * dpr));
+    dirty = true;
   };
   resize();
   window.addEventListener("resize", resize);
@@ -230,17 +248,35 @@ export function initGlass(): void {
   Glass.bubble = (job) => {
     if (!lost) bubbles.push(job);
   };
+  Glass.invalidate = (soft = false) => {
+    dirty = true;
+    if (!soft) urgent = true;
+  };
   Glass.ok = true;
 
   let drew = false;
   Glass.start = (): void => {
     Ticker.add({
       active: () => !lost && (drew || drops.length > 0 || bubbles.length > 0),
-      write() {
+      write(dt: number, now: number) {
+        average += (dt - average) * Math.min(1, dt / 2);
+        if (!slow && average > 1 / 50 && Glass.time > 3) slow = true;
         resize();
+        const any = drops.length > 0 || bubbles.length > 0;
+        // nothing new to show: the last drawing stays on screen (an empty frame clears it once); on a slow
+        // device a drifting bubble waits until 33 ms have passed
+        const waiting = slow && !urgent && any === drew && now - lastDraw < 33;
+        if ((!dirty && any === drew) || waiting) {
+          drops.length = 0;
+          bubbles.length = 0;
+          return;
+        }
+        dirty = false;
+        urgent = false;
+        lastDraw = now;
         gl.viewport(0, 0, canvas.width, canvas.height);
         gl.clear(gl.COLOR_BUFFER_BIT);
-        drew = drops.length > 0 || bubbles.length > 0;
+        drew = any;
         if (!drew) return;
         gl.bindVertexArray(vao);
         if (drops.length) {

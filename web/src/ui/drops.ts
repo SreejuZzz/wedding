@@ -462,6 +462,7 @@ export function initDrops(): void {
           s.pos = pos;
         }
         if (!on) {
+          if (s.drawn) Glass.invalidate();
           s.drawn = false;
           lastWet.delete(i);
           continue;
@@ -518,9 +519,10 @@ export function initDrops(): void {
         }
         if (s.under && (moved || waterNew)) s.needUnder = true;
         if (Glass.ok) {
-          // the glass layer draws the light on the water (each frame: it is cheap there); the 2D canvas stays
-          // blank (cleared once) as the finger's target
+          // the glass layer draws the light on the water, again only when the drop moved, wobbled, changed size
+          // or the light moved; the 2D canvas stays blank (cleared once) as the finger's target
           Glass.drop(i, x, y, s.radius, outline, light);
+          if (moved || s.needOver) Glass.invalidate();
           if (s.drawn && s.needOver) {
             s.ctx.setTransform(1, 0, 0, 1, 0, 0);
             s.ctx.clearRect(0, 0, s.over.width, s.over.height);

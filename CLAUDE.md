@@ -45,12 +45,18 @@ Rebuilt from scratch on 3 Dec 2026: physics in **Rust → WebAssembly**, page in
   - `ui/` — `loader`, `hero` (names, floating orbs), `nav` (top bar, dock, in-page scrolling), `marquee`, `countdown`, `couple`,
     `programme`, `table` + `lightbox`, `venue` (QR tilt and lift), `petals`, `drops` (the water drops), `refraction` (Snell through the drop → displacement map), `mirror` (the
     Safari/Firefox lens's live page copy) + `flatten`,
-    `overlay` (the canvas shared by petals and the wet trail), `music`, `light`, `plates`, `drawdrop` (2D drop painters: the loader's drop, and the page drops' rim + glint).
+    `bubbles` (the soap bubbles), `overlay` (the canvas shared by petals, the wet trail and bubble spray), `music`, `light`, `plates`, `drawdrop` (2D drop painters: the loader's drop, and the page drops' rim + glint).
+  - `glass/` — the WebGL2 glass layer: `index.ts` (canvas, textures, draws drops then bubbles once per frame, only when
+    something changed), `shaders.ts` (room, drop, bubble), `film.ts` (thin-film colours, unit-tested), `light.ts` (room light,
+    screen gravity).
   - `styles/base.css` (tokens, glass, buttons, fixed layers), `styles/sections.css` (every section).
 - `physics/` — Rust crate (`no_std` on wasm32, only dependency `libm`): `spring` (spring pool), `scroll` (time-filtered scroll
   speed/acceleration), `drop` (Rayleigh-mode surface + the loader's drop), `pond` (the page's drops: pinning, sliding,
-  splitting, bridging, merging; per-drop optics from `drop::optics`, a Young–Laplace solve cached on a 2 px grid), `buoy` (floating orbs), `petals` (falling plates), `table` (rigid prints).
+  splitting, bridging, merging; per-drop optics from `drop::optics`, a Young–Laplace solve cached on a 2 px grid), `buoy` (floating orbs), `petals` (falling plates), `table` (rigid prints), `bubbles` (soap bubbles).
   `cargo test` covers each (settling, energy loss, frame-rate independence, area conservation, momentum, no overlap, …).
+- `.github/workflows/physics.yml` — on any branch but main, builds physics.wasm and pushes it alone to `wasm/<branch>`
+  (`git fetch origin wasm/<branch> && git show FETCH_HEAD:physics.wasm > web/generated/physics.wasm`): how a sandbox without
+  the wasm32 target gets it.
 - `scripts/build-wasm.mjs` — cargo build to `web/generated/physics.wasm`. Uses the installed wasm32 std if present, otherwise
   rebuilds `core` with `-Zbuild-std` (needs the Rust sources; that is how the offline sandbox builds).
 - `deploy/announcement-pages.yml` — the Pages workflow that ships inside the announcement's repo (SreejuZzz/Wed).
@@ -118,13 +124,14 @@ and `rustup target add wasm32-unknown-unknown`. `CHROME_PATH=/usr/bin/google-chr
     dφ/ds = 2/R₀ + z/ℓc² − sin φ/x, RK4 by arc length, R₀ found by bisection so the widest radius seen from above is r) with
     contact angle 105° (oleophobic glass) and capillary length ℓc = 48 px (the page's scale: Bond number ≈ 0.5 for the big
     drop). Small drops come out as spherical caps; big ones flatter (apex radius 36.8 for r = 34). Output: height, apex radius,
-    a 64-sample profile, and the paraxial magnification 1/(1 − (n−1)/n·(h + 3 px)/R₀) (1.38× for r = 34, more for small beads,
+    a 64-sample profile, and the paraxial magnification 1/(1 − (n−1)/n·(h + d)/R₀), d = the cover glass as the water it bends
+    like (`GLASS` 9.8 px ≈ 0.55 mm at this scale, n = 1.52: d = 9.8·1.333/1.52) (≈ 1.46× for r = 34, more for small beads,
     cap 2.4). Solves (~1 ms) are cached on a 2 px grid of radii and interpolated (within 1 % of a fresh solve).
   - **Refraction (Chromium: Chrome, Samsung Internet, Edge — nearly every Android phone):** each drop is a `.drop-bend` div
     whose `backdrop-filter` is an SVG filter `#drop-bend-i` (`feImage` displacement map → `feDisplacementMap`,
     `color-interpolation-filters="sRGB"`), so the real page behind it (text, photos, water) is bent per pixel. The map
-    (`refraction.ts`): the eye's ray (straight down) refracts at the solved surface (Snell, n = 1.333) and lands on the page
-    3 px below the base; R/G = x/y offset, scale = 2·max offset. Made once per drop size (0.25 px steps), encoded with
+    (`refraction.ts`): the eye's ray (straight down) refracts at the solved surface (Snell, n = 1.333), crosses the water to
+    the base, refracts again into the cover glass (n = 1.52, `GLASS` px) and lands on the page under it; R/G = x/y offset, scale = 2·max offset. Made once per drop size (0.25 px steps), encoded with
     `toBlob` off the frame, cached. The div is clipped (`clip-path`) to the drop's live outline (the map stays the round
     drop's; the outline, rim and glint follow the wobble). Spare slots get the first map under the loader: a backdrop filter
     without a map makes no layer, which would then appear on screen at a split.
@@ -134,17 +141,38 @@ and `rustup target add wasm32-unknown-unknown`. `CHROME_PATH=/usr/bin/google-chr
     positioned by hand; far parts `visibility: hidden`), magnified by the drop's paraxial m and clipped to its outline. Copy
     rules: nothing inside may become a layer (`flatten`, will-change/backdrop off) and nothing may clip the copy's box
     (overflow, `contain: paint`, an inner clip box: Chrome rebuilt the layer on the couple collapse); 2 % white background.
-  - On top of either, the `.drop` canvas (2D, `paintWaterDrop`; also the touch target) paints a **dew bead on glass**
-    (agreed 7 Dec: "a drop on a car windscreen"; a flat clear drop with no shading read as a ring), everything placed from the
-    light: a soft shadow on the glass away from the light (≤ 20 % dark) with the bright spot where the bead focuses the
-    light inside it; the rim facing the light dark (narrow: the middle stays clear water), the far side glowing with the
-    light gathered inside (a crescent at that rim); the highlight = the light's reflection where the solved profile's
-    normal bisects light and eye, an elongated window with a sharp core, plus a faint second one inside the back of the
-    bead; a fine contact line along the live outline (darker on the light's side) that also smooths the refraction's
-    clipped edge. The displacement map is made at 2 px per CSS px. Light: phones = distant light from the top left
-    swinging with tilt (same as the plates); desktop = point light at the mouse, 420 px above the screen. Redrawn only when
-    the outline moved > 0.2 px or the light moved visibly, at most every 10.4 ms. All 6 slots (and their filters, lenses,
-    clips) exist from the start, each already clipped and aimed.
+  - **The light on the water (23 Dec, rebuilt from scratch: "as realistic as a liquid bubble")** is drawn by the **glass
+    layer** (`web/src/glass/`): one full-screen WebGL2 canvas `.glass-fx` (z 173, pointer-events none), made and cleared under
+    the loader. Per pixel of each drop (`DROP` in `shaders.ts`): the live outline (64 radii, a row of an R16F texture) and the
+    solved profile (height/r and slope, RG16F) give the surface normal; exact unpolarised Fresnel (n = 1.333) weighs the
+    reflection of a **room** (`room()`: walls lit from the window side, the guest's own head dark straight out, a window with
+    glazing bars at ≈10× the screen's white, a lamp at ≈100×, so even water's 2 % head-on shows; below the glass's plane the
+    reflection sees the screen at a grazing angle, cos¹ falloff); the page's own light gets through scaled by the screen's
+    falloff at the angle that ray leaves the screen (sin θ_air = n_w·sin θ_water: the steep rim goes dark, as on a phone). No
+    shadow: the screen makes its own light. Output is premultiplied "keep (1 − a) of the page, add c", encoded before weighting
+    (weighting first made a milky haze). `u_light` = `roomLight()` (`glass/light.ts`): phones a distant light from the top left
+    swinging with tilt (same as the plates), desktop a point 420 px above the mouse. The `.drop` canvases stay as the finger's
+    target (blank); without WebGL2 (`Glass.ok` false) they keep the old 2D painter `paintWaterDrop` (drawdrop.ts, the 7 Dec dew
+    bead) and there are no bubbles. All 6 slots (and their filters, lenses, clips) exist from the start, each already clipped and aimed.
+  - **Soap bubbles** (`bubbles.rs`, `ui/bubbles.ts`, `BUBBLE` shader; 23 Dec). Scale 1 px = 1 mm (bubbles 1–6 cm across, real sizes
+    and speeds). Film weight (ρ_w·4πr²·h, h from 0.6 µm thinning to 0.1 µm) against Schiller–Naumann drag C_D = 24/Re·(1 + 0.15
+    Re^0.687); inertia = film + air inside + ½ρV added mass; implicit drag. Air (assumed): a divergence-free draught (stream
+    function, 0.05 m/s), an updraft of 0.24 m/s scaled by how upright the screen is (warm air off the person: it about balances a
+    fresh film's fall, so bubbles hang ~12 s on a phone; drained films rise), wakes of the mouse/finger. In-plane gravity from the
+    phone's absolute attitude (`screenGravity()`: (cos β sin γ, sin β), turned for landscape; desktop (0, 1); no sensor 0.77).
+    Outline modes n = 2, 3 at Lamb's ω² = n(n+1)(n−1)(n+2)σ/(((n+1)ρ_in + nρ_out)R³), σ = 2γ, γ = 0.025, air both sides; damping
+    4/s (assumed). Contact: approach > 0.55 m/s (assumed) pops the smaller; slower, two free bubbles join a double bubble (centres
+    √(r₁² + r₂² − r₁r₂) apart: 120° walls; momentum conserved; a distance constraint after); a paired one bounces; drops (wet)
+    push without popping; a pointerdown (finger or click) pops (`bubbles_poke`). Life 12–32 s; burst = the film retracting at
+    Taylor–Culick √(2γ/ρh) (ms: drawn as a hole sweeping round from the top over ≥ 2 frames) + spray on the overlay, some specks
+    drying on the glass. Count: area/70000 clamped 4–8; radii 13–38 px phones, 18–56 desktop; drift in from above/sides, 30 %
+    already joined. Look: thin-film interference per pixel from `film.ts` (Airy R = 2r²(1 − cos δ)/(1 + r⁴ − 2r² cos δ) per
+    polarisation, δ = 4πn d cos θ_t/λ, CIE 1931 multi-lobe fit of Wyman–Sloan–Shirley 2013, IEC sRGB matrix, white-balanced;
+    a 256×16 RGBA16F table by thickness 0–1200 nm and incidence) of the room, front face and (through it) the back face's
+    concave reflection; thickness drains top→bottom (bands across), warped by slow broad swirls (a tileable noise texture), the
+    top going black (≈ 25 nm) late in life; a double bubble's spheres stop inside each other and the smaller draws the shared
+    wall (sphere of radius r₁r₂/(r₂ − r₁) through the junction circle, bulging into the bigger; flat when equal: a bright line).
+    `window.wedBubbles()` lists [x, y, r] for the tests. Reduced motion / no physics: none.
   - Photo table: Rust rigid rectangles (mass ∝ area, table Coulomb friction, SAT + clipping contacts, sequential impulses,
     edges). Dealt from a stack (no collisions while dealing) when the table comes into view. Held prints are pulled at the grab
     point (they turn), thrown on release. Rows: 6+5 desktop, 4+4+3 tablet portrait, 3+3+3+2 phones.
@@ -192,8 +220,13 @@ Keep new copy in that voice.
   culls content thousands of pixels off screen and re-adds it on approach; that is not checked.)
 - **No backdrop blur on large elements** (only nav pill, chips, orb tag, dock).
 - **Drop cost** (headless phone 390×844, median of 4 interleaved runs, 7 Dec, refraction drop vs the earlier WebGL drop): frames
-  over a full scroll 338 vs 291 (1× CPU), 167 vs 148 (4×), 145 vs 125 (6×, a budget phone); JS 485 vs 2797 ms. No WebGL, no
-  OffscreenCanvas, no page copies on Chromium. (WebGL drops were dropped: `transferToImageBitmap` blocked the main thread.)
+  over a full scroll 338 vs 291 (1× CPU), 167 vs 148 (4×), 145 vs 125 (6×, a budget phone); JS 485 vs 2797 ms. (Those WebGL
+  drops were dropped: `transferToImageBitmap` blocked the main thread.)
+- **Glass layer cost** (23 Dec, `scripts/perf.mjs`, headless = software WebGL, vs the 21 Dec site): phone 4× CPU ≈ 328 vs 344
+  frames over the full scroll (worst frame 67 vs 83 ms); without bubbles 313 vs 330; desktop 1366 px ≈ 345 vs 405 (software
+  drawing of up to 8 bubbles; a real GPU does it in well under a ms). It stays cheap because: one on-screen canvas (no
+  readback, no transfer), redraw only on change (a still drop over a scrolling page is not redrawn), phones at 1.5 px/CSS px,
+  and when frames average slower than 1/50 s it drops to 1× and redraws drifting bubbles ≤ 30/s (a held drop every frame).
 - **Water budget:** sim 112 / dye 512 / surface 160 / 14 pressure iterations on desktop; 80 / 320 / 120 / 10 on phones; drawn at
   0.6× / 0.5× of CSS pixels; GPU work at most every 10.5 ms (every other frame at 120 Hz). After the loader, if frames average
   slower than 1/42 s it draws at 0.4× with 8 iterations, then uses coarser grids. `scripts/perf.mjs` shows that without the water

@@ -32,6 +32,13 @@ interface Spray {
   bead: boolean;
 }
 
+declare global {
+  interface Window {
+    /** the bubbles on the screen now, as [x, y, r] (CSS px): read by the browser tests */
+    wedBubbles?: () => Array<[number, number, number]>;
+  }
+}
+
 /**
  * Soap bubbles drifting in front of the page (the physics is `bubbles.rs`; the light on them is the glass
  * layer's bubble shader). They come in on the breeze, sink slowly against an updraft, wobble when something
@@ -46,6 +53,12 @@ export function initBubbles(): void {
   const pops = physics.view(api.bubbles_pops_ptr(), 16 * POP_STRIDE);
   const dropCount = api.pond_capacity();
   const drops = physics.view(api.pond_out_ptr(), dropCount * DROP_STRIDE);
+
+  window.wedBubbles = () => {
+    const list: Array<[number, number, number]> = [];
+    for (let i = 0; i < capacity; i++) if ((out[i * STRIDE] ?? 0) > 0) list.push([out[i * STRIDE + 1] ?? 0, out[i * STRIDE + 2] ?? 0, out[i * STRIDE + 3] ?? 0]);
+    return list;
+  };
 
   const configure = (): void => {
     const w = window.innerWidth;
@@ -71,6 +84,9 @@ export function initBubbles(): void {
   let last = { x: Pointer.x, y: Pointer.y, t: performance.now() };
 
   const bursts: Burst[] = [];
+  /** per bubble, what the glass last drew: on, x, y, and two mode amplitudes */
+  const seen = new Float32Array(capacity * 5);
+  let swirlDrawn = 0;
   const spray: Spray[] = [];
   Overlay.add({
     active: () => spray.length > 0,
@@ -214,15 +230,36 @@ export function initBubbles(): void {
       }
 
       Glass.time += dt;
+      // the glass redraws only when a bubble moved or wobbled visibly (or one came or went, or a film's slow
+      // swirl has moved on), not on every frame
+      let changed = bursts.length > 0 || Glass.time - swirlDrawn > 0.4;
       for (let i = 0; i < capacity; i++) {
         const j = job(i, up);
-        if (j) Glass.bubble(j);
+        const o = i * 5;
+        if (!j) {
+          if (seen[o] !== 0) {
+            seen[o] = 0;
+            changed = true;
+          }
+          continue;
+        }
+        Glass.bubble(j);
+        const moved = seen[o] === 0 || Math.abs((seen[o + 1] ?? 0) - j.x) > 0.3 || Math.abs((seen[o + 2] ?? 0) - j.y) > 0.3 || Math.abs((seen[o + 3] ?? 0) - j.modes[0]) > 0.002 || Math.abs((seen[o + 4] ?? 0) - j.modes[1]) > 0.002;
+        if (moved) {
+          seen.set([1, j.x, j.y, j.modes[0], j.modes[1]], o);
+          changed = true;
+        }
+      }
+      if (changed) {
+        swirlDrawn = Glass.time;
+        Glass.invalidate(bursts.length === 0);
       }
       for (let i = bursts.length - 1; i >= 0; i--) {
         const b = bursts[i] as Burst;
         const t = (now - b.t0) / b.dur;
         if (t >= 1) {
           bursts.splice(i, 1);
+          Glass.invalidate();
           continue;
         }
         Glass.bubble({ x: b.x, y: b.y, r: b.r, modes: [0, 0, 0, 0], film: 260, age: 0.95, seed: b.seed, up: b.up, light: roomLight(b.x, b.y), partner: null, wall: null, burst: Math.max(t, 0.25) });

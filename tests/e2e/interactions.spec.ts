@@ -45,28 +45,57 @@ async function layersAddedDuring(page: import("@playwright/test").Page, act: () 
   return Promise.all(added.map(async (l) => (l.backendNodeId ? (await cdp.send("DOM.describeNode", { backendNodeId: l.backendNodeId })).node.localName : "?")));
 }
 
-/** Where the brightest point of drop `i`'s reflections is, relative to the drop's centre (CSS px). */
-async function glint(page: import("@playwright/test").Page, i: number): Promise<{ x: number; y: number }> {
-  return page.evaluate((index) => {
-    const c = document.querySelectorAll<HTMLCanvasElement>(".drop")[index]!;
-    const copy = document.createElement("canvas");
-    copy.width = c.width;
-    copy.height = c.height;
-    const ctx = copy.getContext("2d")!;
-    ctx.drawImage(c, 0, 0);
-    const d = ctx.getImageData(0, 0, c.width, c.height).data;
-    let best = -1;
-    let at = 0;
-    for (let k = 0; k < d.length; k += 4) {
-      const v = (d[k] ?? 0) + (d[k + 1] ?? 0) + (d[k + 2] ?? 0) + (d[k + 3] ?? 0);
+/**
+ * Hides the page behind a plain colour, leaving only the glass layer (the light on the drops and bubbles), so
+ * what the drop itself adds can be measured on screen. The drops keep moving; the page is not restored.
+ */
+async function isolateGlass(page: Page, colour: string): Promise<void> {
+  await page.evaluate((c) => {
+    document.documentElement.style.background = c;
+    document.body.style.background = c;
+    for (const el of [...document.body.children]) if (el instanceof HTMLElement && !el.classList.contains("glass-fx")) el.style.visibility = "hidden";
+  }, colour);
+  await page.waitForTimeout(200);
+}
+
+/** A screenshot of the square of half-side `half` (CSS px) around (x, y), decoded: luminance per CSS-px sample. */
+async function around(page: Page, x: number, y: number, half: number): Promise<{ at: (dx: number, dy: number) => number; scale: number; size: number; data: Buffer }> {
+  const shot = PNG.sync.read(await page.screenshot({ clip: { x: x - half, y: y - half, width: half * 2, height: half * 2 } }));
+  const scale = shot.width / (half * 2);
+  const at = (dx: number, dy: number): number => {
+    const px = Math.min(shot.width - 1, Math.max(0, Math.round((dx + half) * scale)));
+    const py = Math.min(shot.height - 1, Math.max(0, Math.round((dy + half) * scale)));
+    const k = (py * shot.width + px) * 4;
+    return 0.2126 * (shot.data[k] ?? 0) + 0.7152 * (shot.data[k + 1] ?? 0) + 0.0722 * (shot.data[k + 2] ?? 0);
+  };
+  return { at, scale, size: shot.width, data: shot.data };
+}
+
+/**
+ * Where the window's glint is on the drop, relative to its centre (CSS px), with the page hidden behind black.
+ * It lies where the surface normal halves the angle between the light and the eye: well inside the steep rim
+ * (the rim itself mirrors the screen around the drop, so it is left out).
+ */
+async function glint(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
+  const half = 40;
+  const s = await around(page, x, y, half);
+  const cx = 0;
+  const cy = 0;
+  let best = -1;
+  let bx = 0;
+  let by = 0;
+  for (let dy = -34; dy <= 34; dy += 0.5) {
+    for (let dx = -34; dx <= 34; dx += 0.5) {
+      if (Math.hypot(dx, dy) > 24) continue;
+      const v = s.at(cx + dx, cy + dy);
       if (v > best) {
         best = v;
-        at = k / 4;
+        bx = dx;
+        by = dy;
       }
     }
-    const scale = c.width / c.getBoundingClientRect().width;
-    return { x: ((at % c.width) - c.width / 2) / scale, y: (Math.floor(at / c.width) - c.height / 2) / scale };
-  }, i);
+  }
+  return { x: bx, y: by };
 }
 
 /**
@@ -240,7 +269,7 @@ test.describe("phone", () => {
     expect(errors).toEqual([]);
   });
 
-  test("tilting the phone slides the drop; its highlight and soft shadow follow the light", async ({ page }) => {
+  test("tilting the phone slides the drop; its reflections follow the light, and its steep rim is dark", async ({ page }) => {
     const errors = watchErrors(page);
     await open(page);
     await page.waitForFunction(() => document.documentElement.classList.contains("has-drop"), null, { timeout: 8000 });
@@ -251,49 +280,80 @@ test.describe("phone", () => {
     await orient(10, 0);
     await page.waitForTimeout(400);
     const [start] = await visibleDrops(page);
-    const before = await glint(page, 0);
-    // the light comes from the top left: its reflection sits up and to the left of the centre
+    if (!start) throw new Error("no drop");
+    // on a plain white page: the clear middle lets the page through; the steep rim, where little of the
+    // screen's light gets out and the glass reflects instead, is darker
+    await isolateGlass(page, "#fff");
+    const white = await around(page, start.x, start.y, 40);
+    const ring = (lo: number, hi: number): number => {
+      let sum = 0;
+      let n = 0;
+      for (let a = 0; a < Math.PI * 2; a += 0.05) for (let r = lo; r <= hi; r += 0.5) {
+        sum += white.at(Math.cos(a) * r, Math.sin(a) * r);
+        n++;
+      }
+      return sum / n;
+    };
+    const middle = ring(0, 12);
+    const rim = ring(29, 33);
+    expect(middle).toBeGreaterThan(225);
+    expect(rim).toBeLessThan(middle - 15);
+    // on black only the reflections are left. A finger holds the drop still (it rides 100 px above the
+    // finger and ignores the tilt) while the light is measured: from the top left, its glint is up and left
+    // (the page is shown again first: a hidden drop cannot be touched)
+    await page.evaluate(() => {
+      for (const el of [...document.body.children]) if (el instanceof HTMLElement) el.style.visibility = "";
+    });
+    const touch = await toucher(page);
+    await touch("touchStart", start.x, start.y);
+    for (let i = 1; i <= 6; i++) {
+      await touch("touchMove", start.x, start.y + i * 4);
+      await page.waitForTimeout(40);
+    }
+    await page.waitForTimeout(700);
+    await isolateGlass(page, "#000");
+    const [held] = await visibleDrops(page);
+    if (!held) throw new Error("no drop");
+    const before = await glint(page, held.x, held.y);
     expect(before.x).toBeLessThan(-2);
     expect(before.y).toBeLessThan(-2);
-    // its soft shadow falls away from the light (down and to the right), never darker than a light veil
-    const shade = await page.evaluate(() => {
-      const c = document.querySelector<HTMLCanvasElement>(".drop")!;
-      const copy = document.createElement("canvas");
-      copy.width = c.width;
-      copy.height = c.height;
-      const ctx = copy.getContext("2d")!;
-      ctx.drawImage(c, 0, 0);
-      const d = ctx.getImageData(0, 0, c.width, c.height).data;
-      const scale = c.width / c.getBoundingClientRect().width;
-      let most = 0;
-      let mx = 0;
-      let my = 0;
-      let sum = 0;
-      for (let y = 0; y < c.height; y++) {
-        for (let x = 0; x < c.width; x++) {
-          const k = (y * c.width + x) * 4;
-          const dark = (d[k] ?? 0) + (d[k + 1] ?? 0) + (d[k + 2] ?? 0) < 200;
-          if (!dark || Math.hypot(x - c.width / 2, y - c.height / 2) / scale < 34 * 1.08) continue;
-          const a = d[k + 3] ?? 0;
-          most = Math.max(most, a);
-          mx += a * (x - c.width / 2);
-          my += a * (y - c.height / 2);
-          sum += a;
-        }
-      }
-      return { most, x: sum ? mx / sum : 0, y: sum ? my / sum : 0 };
-    });
-    expect(shade.most).toBeLessThan(0.25 * 255);
-    expect(shade.x).toBeGreaterThan(0);
-    expect(shade.y).toBeGreaterThan(0);
-    // tip the phone to the left by 30°: the glass slopes down to the left and the light swings
+    // tip the phone to the left by 30°: the light swings left, and the glint with it
     await orient(10, -30);
-    await page.waitForTimeout(150);
-    const after = await glint(page, 0);
+    // the tilt pulls the held drop a little against the finger's spring: measured once it is at rest there
+    // (the tilt's baseline drifts back only slowly, τ = 4 s)
+    await page.waitForTimeout(900);
+    const [still] = await visibleDrops(page);
+    if (!still) throw new Error("no drop");
+    const after = await glint(page, still.x, still.y);
     expect(after.x).toBeLessThan(before.x - 2);
+    // let go: the glass slopes down to the left, and the drop slides
+    await touch("touchEnd", 0, 0);
     await page.waitForTimeout(900);
     const [end] = await visibleDrops(page);
-    expect(start && end && start.x - end.x).toBeGreaterThan(20);
+    expect(end && still.x - end.x).toBeGreaterThan(20);
+    expect(errors).toEqual([]);
+  });
+
+  test("soap bubbles drift in, a finger pops one, and the burst adds no layer", async ({ page }) => {
+    const errors = watchErrors(page);
+    await open(page);
+    await expect(page.locator("canvas.glass-fx")).toHaveCount(1);
+    // they come in on the breeze within a few seconds
+    await expect.poll(() => page.evaluate(() => (window.wedBubbles?.() ?? []).filter(([x, y, r]) => x > r && x < innerWidth - r && y > r && y < innerHeight - r).length), { timeout: 15000 }).toBeGreaterThan(0);
+    const before = await page.evaluate(() => (window.wedBubbles?.() ?? []).length);
+    const added = await layersAddedDuring(page, async () => {
+      // a fingertip on one (the event a tap starts with, where the bubble is at that moment)
+      const hit = await page.evaluate(() => {
+        const b = (window.wedBubbles?.() ?? []).find(([x, y, r]) => x > r && x < innerWidth - r && y > r && y < innerHeight - r);
+        if (!b) return false;
+        window.dispatchEvent(new PointerEvent("pointerdown", { clientX: b[0], clientY: b[1], pointerType: "touch", bubbles: true }));
+        return true;
+      });
+      expect(hit).toBe(true);
+      await page.waitForTimeout(400);
+    });
+    expect(added).toEqual([]);
+    expect(await page.evaluate(() => (window.wedBubbles?.() ?? []).length)).toBeLessThan(before + 1);
     expect(errors).toEqual([]);
   });
 
@@ -475,6 +535,9 @@ test.describe("reduced motion", () => {
     }
     const hidden = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".names .char")].filter((c) => getComputedStyle(c).transform !== "none").length);
     expect(hidden).toBe(0);
+    // no drops, no bubbles, no glass layer
+    await expect(page.locator("canvas.glass-fx")).toHaveCount(0);
+    expect(await page.evaluate(() => window.wedBubbles)).toBeUndefined();
     await scrollToId(page, "venue", 40);
     await page.locator("#qr-card").tap();
     await expect(page.locator("#qr-lift")).toBeVisible();
