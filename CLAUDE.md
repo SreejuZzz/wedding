@@ -62,7 +62,8 @@ Rebuilt from scratch on 3 Dec 2026: physics in **Rust → WebAssembly**, page in
 - `deploy/announcement-pages.yml` — the Pages workflow that ships inside the announcement's repo (SreejuZzz/Wed).
 - `scripts/music-envelope.py` — the music's loudness in three bands for the sound button (ffmpeg + numpy; run once per track).
 - `scripts/perf.mjs` — scrolls with real gestures and prints frame-time percentiles (`PHONE=1` = 390×844 at 4× CPU; `HEADED=1` real GPU).
-- `tests/unit/` (Vitest), `tests/e2e/` (Playwright: 13 screen sizes (5 for the announcement), the announcement's privacy, QR decode, QR lift, drop carrying + lens, flick-split (no new layer, every piece a lens) + merge, tilt slides the drop and moves its glint,
+- `tests/unit/` (Vitest), `tests/e2e/` (Playwright: 13 screen sizes (5 for the announcement), the announcement's privacy, QR decode, QR lift, drop carrying + lens, flick-split (no new layer, every piece a lens) + merge, tilt slides the drop and moves its glint (measured
+  on screen with the page hidden, the drop held still) and its rim is dark, bubbles drift in and a tap pops one with no new layer,
   music (first tap, pause stays), couple collapse,
   no new layer on the petal shower, dock, table drag/lightbox/toss, reduced motion). Screenshots go to `screenshots/`.
 - `dist/`, `dist-announcement/` — the two deployable sites (generated; not committed). `.github/workflows/site.yml` runs
