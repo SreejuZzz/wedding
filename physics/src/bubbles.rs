@@ -38,13 +38,15 @@ pub const MU_AIR: f32 = 1.81e-5;
 pub const RHO_WATER: f32 = 1000.0;
 pub const G: f32 = 9.81;
 /// a fresh film's thickness (m): bubbles start around a micron and drain toward a tenth of that
-pub const FILM_START: f32 = 1.0e-6;
-pub const FILM_END: f32 = 0.12e-6;
+pub const FILM_START: f32 = 0.6e-6;
+pub const FILM_END: f32 = 0.1e-6;
 
-/// The air (assumed): a breeze of this size (m/s) wandering on a few metres' scale and some seconds'
-/// time, and a slow updraft (warm air rising off whoever holds the phone).
-const BREEZE: f32 = 0.12;
-const UPDRAFT: f32 = 0.14;
+/// The air (assumed): an indoor draught of this size (m/s) wandering on a few metres' scale and some
+/// seconds' time, and the warm air rising off whoever holds the phone (a person's convective plume is a few
+/// tenths of a m/s). It about balances a fresh film's fall, so bubbles hang and drift as real ones do; as a
+/// film drains and lightens, the bubble starts to rise.
+const BREEZE: f32 = 0.05;
+const UPDRAFT: f32 = 0.24;
 /// Joining or popping on contact (assumed): approached faster than this (m/s), the smaller one bursts.
 const POP_SPEED: f32 = 0.55;
 /// Wobble damping (1/s, assumed): air viscosity alone gives ~0.2/s for these sizes; the film's own losses
@@ -822,6 +824,38 @@ mod tests {
         }
         assert_eq!(popped, 1);
         assert!(!w.b[i].alive);
+    }
+
+    #[test]
+    fn bubbles_linger_and_drift_gently_on_a_phone() {
+        let mut w = Bubbles::new();
+        w.w = 390.0;
+        w.h = 844.0;
+        w.target = 5;
+        w.r_min = 13.0;
+        w.r_max = 38.0;
+        w.gy = 0.77;
+        let mut speeds = Vec::new();
+        let mut on = std::collections::HashMap::new();
+        let mut pops = 0;
+        for _ in 0..(60 * 180) {
+            pops += w.step(1.0 / 60.0);
+            for b in w.b.iter() {
+                if b.alive {
+                    speeds.push((b.vx * b.vx + b.vy * b.vy).sqrt());
+                    if b.x > 0.0 && b.x < w.w && b.y > 0.0 && b.y < w.h {
+                        *on.entry((b.seed * 1000.0) as i64).or_insert(0.0f32) += 1.0 / 60.0;
+                    }
+                }
+            }
+        }
+        speeds.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let mut times: Vec<f32> = on.values().cloned().collect();
+        times.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        // they hang in the air for many seconds (not racing across), and plenty burst where they can be seen
+        assert!(speeds[speeds.len() / 2] < 90.0, "median speed {}", speeds[speeds.len() / 2]);
+        assert!(times[times.len() / 2] > 6.0, "median time on screen {}", times[times.len() / 2]);
+        assert!(pops >= 8, "pops {pops}");
     }
 
     #[test]

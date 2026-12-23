@@ -48,16 +48,26 @@ vec3 room(vec3 d) {
     float bars = max(smoothstep(0.022, 0.010, abs(a)), smoothstep(0.022, 0.010, abs(b)));
     c = mix(c, vec3(9.0, 9.4, 10.0), pane * (1.0 - 0.9 * bars));
   }
-  // a lamp off to one side of it
+  // a lamp off to one side of it: a bulb is ~100× a screen's white, so even water's 2 % shows as a glint
   vec3 lamp = normalize(u_light + 0.85 * e1 - 0.35 * e2);
   float l = dot(d, lamp);
-  c += vec3(42.0, 34.0, 24.0) * smoothstep(0.9982, 0.9992, l) + vec3(0.9, 0.75, 0.55) * smoothstep(0.985, 0.9985, l) * 0.6;
+  c += vec3(130.0, 110.0, 80.0) * smoothstep(0.9975, 0.9990, l) + vec3(0.9, 0.75, 0.55) * smoothstep(0.985, 0.9985, l) * 0.6;
   return c;
 }
-/** linear light → sRGB, for the browser's blending */
+/** linear light → sRGB */
 vec3 encode(vec3 c) {
   c = clamp(c, 0.0, 1.0);
   return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+/**
+ * The premultiplied pixel for "keep (1 − a) of the page, add light c" (linear). The browser blends encoded
+ * colours, so the colour is encoded before it is weighted, not after (weighting first would turn a little dim
+ * light into a milky haze). Light brighter than the page can be clips to white: it covers as much as it adds.
+ */
+vec4 premultiplied(vec3 c, float a) {
+  float cover = clamp(max(a, max(c.r, max(c.g, c.b))), 0.0, 1.0);
+  if (cover < 1e-4) return vec4(0.0);
+  return vec4(encode(c / cover) * cover, cover);
 }
 /** exact unpolarised Fresnel reflectance from air into index n at incidence cos i */
 float fresnel(float ci, float n) {
@@ -107,9 +117,7 @@ void main() {
   float sinA = N_WATER * length(t.xy);
   float E = sinA < 1.0 ? screenGlow(sqrt(1.0 - sinA * sinA)) : 0.04;
   float cover = smoothstep(1.0 + px, 1.0 - px, rho);
-  vec3 c = encode(R * env) * cover;
-  float a = (1.0 - (1.0 - R) * E) * cover;
-  o = vec4(c, max(a, max(c.r, max(c.g, c.b))));
+  o = premultiplied(R * env * cover, (1.0 - (1.0 - R) * E) * cover);
 }`;
 
 /**
@@ -140,16 +148,21 @@ uniform float u_burst;
 in vec2 v_p;
 out vec4 o;
 
+/**
+ * The film's thickness (nm) at s on the sphere. Liquid drains down, so the film thickens from top to bottom
+ * (the colour bands run across the bubble); slow swirls (Marangoni flow) bend the bands; late in life the top
+ * thins to a few tens of nm, where it reflects nothing (the black patch before a burst).
+ */
 float thickness(vec3 s) {
   float h = dot(s, u_up);
-  float drain = mix(1.8, 0.42, 0.5 + 0.5 * h);
-  vec2 uv = vec2(atan(s.x, s.z) * 0.35 + u_state.z, s.y * 0.55 + u_state.z * 0.31);
   float t = u_state.w;
-  vec2 flow = vec2(t * 0.011, -t * 0.017) + 0.03 * vec2(sin(t * 0.7 + s.y * 3.0), cos(t * 0.5 + s.x * 3.0));
-  float n = texture(u_noise, uv + flow).r * 0.62 + texture(u_noise, uv * 2.3 + flow * 1.7 + 0.37).r * 0.38;
-  float d = u_state.x * drain * (1.0 + 0.9 * (n - 0.5));
+  // one or two broad swirls per bubble, drifting slowly
+  vec2 uv = vec2(atan(s.x, s.z) * 0.09 + u_state.z, s.y * 0.11 + u_state.z * 0.37) + vec2(t * 0.004, -t * 0.006);
+  float n = texture(u_noise, uv).r * 0.7 + texture(u_noise, uv * 1.9 + 0.37 + vec2(-t * 0.007, t * 0.003)).r * 0.3;
+  float height = h + 0.55 * (n - 0.5);
+  float d = u_state.x * mix(1.9, 0.38, 0.5 + 0.5 * height);
   float late = smoothstep(0.8, 1.0, u_state.y);
-  return d * mix(1.0, 0.025, late * smoothstep(0.55, 0.92, h + (n - 0.5) * 0.35));
+  return d * mix(1.0, 0.025, late * smoothstep(0.6, 0.95, height));
 }
 vec4 film(float d, float ci) {
   return texture(u_film, vec2(clamp(d / 1200.0, 0.0, 1.0) * (255.0 / 256.0) + 0.5 / 256.0, clamp((ci - 0.02) / 0.98, 0.0, 1.0) * (15.0 / 16.0) + 0.5 / 16.0));
@@ -221,7 +234,5 @@ void main() {
     }
   }
   float cover = smoothstep(1.0 + px, 1.0 - px, sqrt(r2));
-  c = encode(c) * cover;
-  a = clamp(a, 0.0, 1.0) * cover;
-  o = vec4(c, max(a, max(c.r, max(c.g, c.b))));
+  o = premultiplied(c * cover, clamp(a, 0.0, 1.0) * cover);
 }`;
