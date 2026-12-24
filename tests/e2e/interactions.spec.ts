@@ -480,6 +480,35 @@ test.describe("phone", () => {
 test.describe("desktop", () => {
   test.use(DESKTOP);
 
+  test("on a 1× screen the drop at the mouse shows a sharp copy of the page once it is still, the filter while scrolling", async ({ page }) => {
+    const errors = watchErrors(page);
+    await open(page);
+    await scrollToId(page, "invitation", 0);
+    const title = await page.locator("#invite-title").boundingBox();
+    if (!title) throw new Error("no title");
+    for (let k = 0; k <= 8; k++) {
+      await page.mouse.move(title.x + 80 + k * 4, title.y + 30);
+      await page.waitForTimeout(30);
+    }
+    await page.waitForTimeout(600);
+    const state = (): Promise<{ lens: boolean; filters: number }> =>
+      page.evaluate(() => {
+        const shown = (el: Element): boolean => !(el as HTMLElement).style.transform.includes("-9999");
+        return { lens: [...document.querySelectorAll(".lens")].some(shown), filters: [...document.querySelectorAll(".drop-bend")].filter(shown).length };
+      });
+    // still: the copy is over the drop, and that drop's own filter has stepped aside
+    expect(await state()).toEqual({ lens: true, filters: 0 });
+    // scrolling: the filter again (the copy would be repainted every frame)
+    await page.mouse.wheel(0, 400);
+    await page.waitForTimeout(40);
+    await page.mouse.wheel(0, 400);
+    await page.waitForTimeout(40);
+    expect(await state()).toEqual({ lens: false, filters: 1 });
+    await page.waitForTimeout(900);
+    expect((await state()).lens).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
   test("the QR card links to the venue pin and decodes to it", async ({ page }) => {
     await open(page);
     await scrollToId(page, "venue", 40);

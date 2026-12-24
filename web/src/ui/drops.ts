@@ -30,6 +30,8 @@ interface Slot {
   /** refraction elsewhere: the water under the drop, and a live copy of the page, magnified */
   under: HTMLCanvasElement | null;
   lens: HTMLDivElement | null;
+  /** where the refraction element was last put (it can differ from `pos`: parked under the sharp copy) */
+  refractPos: string;
   mirror: Mirror | null;
   /** the rim and the glint; also what a finger touches */
   over: HTMLCanvasElement;
@@ -85,12 +87,39 @@ export function initDrops(): void {
   // ignore the filter, so they get the page copy instead)
   const chromium = (navigator as Navigator & { userAgentData?: { brands?: { brand: string }[] } }).userAgentData?.brands?.some((b) => b.brand === "Chromium") === true;
   const bend = chromium && typeof CSS !== "undefined" && CSS.supports("backdrop-filter", "url(#a)");
+  // The filter samples the page at its device pixels, nearest, without smoothing: magnified, a screen with few
+  // of them (a computer at 1–1.5×) shows them as blocks. There the biggest drop (the one at the mouse) also gets
+  // a live page copy on top of its filter, which the browser draws sharp at the magnified size (as Safari and
+  // Firefox do for every drop). Only one: keeping a copy per drop in step cost a third of a desktop's frames.
+  // While the page scrolls the copy would be repainted every frame (and motion hides the blocks anyway), so it
+  // takes over only once the page has been still for a moment; until then the filter shows.
+  const sharpen = bend && FINE_POINTER && (window.devicePixelRatio || 1) < 1.75;
+  const SETTLE = 0.15;
 
   /** The solved drop for outline radius r (drop.rs `optics`): its profile and the top's radius of curvature. */
   const solve = (r: number): { profile: Profile; apex: number; magnify: number } => {
     const v = physics.view(api.drop_optics(r), 3 + profileLength);
     return { profile: { r, heights: Float32Array.from(v.subarray(3)) }, apex: v[1] ?? r, magnify: v[2] ?? 1.3 };
   };
+
+  /** A lens: the water under the drop (canvas) and a live copy of the page, both magnified and clipped. */
+  function makeLens(): { under: HTMLCanvasElement; lens: HTMLDivElement } {
+    const under = document.createElement("canvas");
+    under.className = "lens-water";
+    under.width = under.height = side;
+    under.style.width = under.style.height = `${side}px`;
+    under.setAttribute("aria-hidden", "true");
+    const uctx = under.getContext("2d");
+    uctx?.fillRect(0, 0, 1, 1);
+    uctx?.clearRect(0, 0, 1, 1);
+    const lens = document.createElement("div");
+    lens.className = "lens";
+    lens.setAttribute("aria-hidden", "true");
+    lens.inert = true;
+    lens.style.width = lens.style.height = `${side}px`;
+    document.body.append(under, lens);
+    return { under, lens };
+  }
 
   // every element is made now, under the loader, and only ever moved: no layer appears later
   const filters = bend ? document.createElementNS(SVG, "svg") : null;
@@ -116,7 +145,7 @@ export function initDrops(): void {
     // something drawn from the start, so the canvas is a layer before the loader lifts
     ctx.fillRect(0, 0, 1, 1);
     ctx.clearRect(0, 0, 1, 1);
-    const slot: Slot = { refract: null, image: null, displace: null, under: null, lens: null, mirror: null, over, ctx, pos: "", clip: "", light: "", radius: -1, shape: new Float32Array(outlineLength), drawn: false, profiled: false, needOver: true, needUnder: true };
+    const slot: Slot = { refract: null, image: null, displace: null, under: null, lens: null, mirror: null, over, ctx, pos: "", refractPos: "", clip: "", light: "", radius: -1, shape: new Float32Array(outlineLength), drawn: false, profiled: false, needOver: true, needUnder: true };
     if (filters) {
       const filter = document.createElementNS(SVG, "filter");
       filter.id = `drop-bend-${i}`;
@@ -135,31 +164,24 @@ export function initDrops(): void {
       document.body.append(refract);
       Object.assign(slot, { refract, image, displace });
     } else {
-      const under = document.createElement("canvas");
-      under.className = "lens-water";
-      under.width = under.height = side;
-      under.style.width = under.style.height = `${side}px`;
-      under.setAttribute("aria-hidden", "true");
-      const uctx = under.getContext("2d");
-      uctx?.fillRect(0, 0, 1, 1);
-      uctx?.clearRect(0, 0, 1, 1);
-      const lens = document.createElement("div");
-      lens.className = "lens";
-      lens.setAttribute("aria-hidden", "true");
-      lens.inert = true;
-      lens.style.width = lens.style.height = `${side}px`;
-      document.body.append(under, lens);
+      const { under, lens } = makeLens();
       lenses.push(lens);
       Object.assign(slot, { under, lens });
     }
     document.body.append(over);
     slots.push(slot);
   }
-  if (!bend) {
+  // the biggest drop's sharp copy on a coarse screen (made now too, and only moved)
+  const sharp: { under: HTMLCanvasElement; lens: HTMLDivElement; mirror: Mirror | null; pos: string; clip: string; watered: number; moved: boolean } | null = sharpen
+    ? { ...makeLens(), mirror: null, pos: "", clip: "", watered: -Infinity, moved: true }
+    : null;
+  if (sharp) lenses.push(sharp.lens);
+  if (lenses.length) {
     try {
       createMirrors(lenses).forEach((m, i) => {
         const slot = slots[i];
-        if (slot) slot.mirror = m;
+        if (!bend && slot) slot.mirror = m;
+        else if (sharp) sharp.mirror = m;
       });
     } catch (error) {
       console.error("[lens]", error);
@@ -182,6 +204,11 @@ export function initDrops(): void {
     if (s.refract) s.refract.style.clipPath = s.clip;
     if (s.lens) s.lens.style.clipPath = s.clip;
     s.mirror?.aim(-side, -side, 1.3, side);
+  }
+  if (sharp) {
+    sharp.clip = slots[0]?.clip ?? "";
+    sharp.lens.style.clipPath = sharp.clip;
+    sharp.mirror?.aim(-side, -side, 1.3, side);
   }
 
   // ---- the displacement maps: one per drop size (0.25 px steps), made off the frame's critical path ----
@@ -379,6 +406,8 @@ export function initDrops(): void {
   const GAP = 10.4;
   let lastDraw = -Infinity;
   let waterShown = -1;
+  const PARK = "translate3d(-9999px, 0, 0)";
+  let scrolledAt = -Infinity;
 
   /** Elsewhere: the water under the drop, magnified `m` times, clipped to the outline. */
   const crop = (ctx: CanvasRenderingContext2D, cx: number, cy: number, m: number, outline: Float32Array): void => {
@@ -445,6 +474,9 @@ export function initDrops(): void {
       let drew = false;
       const big = largest();
       const now = Frame.now / 1000;
+      let sharpShown = false;
+      if (Math.abs(Frame.speed) > 30) scrolledAt = now;
+      const settled = now - scrolledAt > SETTLE;
       for (const [i, s] of slots.entries()) {
         const o = i * STRIDE;
         const on = alive(i);
@@ -454,8 +486,15 @@ export function initDrops(): void {
         const hidden = !on || (!touch && !Pointer.active && i === big && held < 0 && x < 0);
         const pos = hidden ? "translate3d(-9999px, 0, 0)" : `translate3d(${(x - side / 2).toFixed(1)}px, ${(y - side / 2).toFixed(1)}px, 0)`;
         const moved = pos !== s.pos;
+        // under the sharp copy, the drop's own filter steps aside (moved off, so no layer comes or goes)
+        if (s.refract) {
+          const at = sharp && settled && i === big && !hidden ? PARK : pos;
+          if (at !== s.refractPos) {
+            s.refract.style.transform = at;
+            s.refractPos = at;
+          }
+        }
         if (moved) {
-          if (s.refract) s.refract.style.transform = pos;
           if (s.under) s.under.style.transform = pos;
           if (s.lens) s.lens.style.transform = pos;
           s.over.style.transform = pos;
@@ -510,6 +549,31 @@ export function initDrops(): void {
           s.needOver = s.needUnder = true;
         }
         s.mirror?.aim(x, y, shape.magnify, side);
+        if (sharp && settled && i === big) {
+          sharpShown = true;
+          if (sharp.pos !== pos) {
+            sharp.under.style.transform = sharp.lens.style.transform = pos;
+            sharp.pos = pos;
+            sharp.moved = true;
+          }
+          const clip = clipPath(outline, 0.985);
+          if (clip !== sharp.clip) {
+            sharp.lens.style.clipPath = clip;
+            sharp.clip = clip;
+            sharp.moved = true;
+          }
+          sharp.mirror?.aim(x, y, shape.magnify, side);
+          // the magnified watercolour under the copy (the glass panels let what is beneath show through, so
+          // without it the real page would ghost): copying the WebGL water is a slow read-back, so it is redone
+          // when the drop moves (≤ 15 a second) and otherwise 4 times a second; the paint changes slowly
+          const age = Frame.now - sharp.watered;
+          if ((sharp.moved && age > 66) || age > 250) {
+            const uctx = sharp.under.getContext("2d");
+            if (uctx) crop(uctx, x, y, shape.magnify, outline);
+            sharp.watered = Frame.now;
+            sharp.moved = false;
+          }
+        }
         const light = lightAt(x, y);
         // the light moving less than ~0.6° is not visible
         const key = `${(light[0] * 100).toFixed(0)},${(light[1] * 100).toFixed(0)}`;
@@ -546,6 +610,10 @@ export function initDrops(): void {
           s.needOver = false;
         }
         s.drawn = true;
+      }
+      if (sharp && !sharpShown && sharp.pos !== PARK) {
+        sharp.under.style.transform = sharp.lens.style.transform = PARK;
+        sharp.pos = PARK;
       }
       if (drew) {
         lastDraw = Frame.now;

@@ -136,6 +136,12 @@ and `rustup target add wasm32-unknown-unknown`. `CHROME_PATH=/usr/bin/google-chr
     `toBlob` off the frame, cached. The div is clipped (`clip-path`) to the drop's live outline (the map stays the round
     drop's; the outline, rim and glint follow the wobble). Spare slots get the first map under the loader: a backdrop filter
     without a map makes no layer, which would then appear on screen at a split.
+    **Computers below 1.75 device px per CSS px (24 Dec):** `feDisplacementMap` samples the backdrop at device pixels with no
+    filtering, so on a 1× screen magnified text came out in blocks. There the biggest drop (the cursor) gets one extra copy lens
+    (same `mirror.ts` copy, its own magnified water canvas underneath, refreshed ≤ 15/s while it moves and 4/s when still: copying
+    the WebGL water is a read-back) once the page has not scrolled faster than 30 px/s for 0.15 s; that drop's filter div is
+    parked off screen meanwhile (`PARK`). While scrolling it is the filter again (a copy repainted every frame cost ~15 % of
+    frames). Phones and 2× screens never use it. Tested in `interactions.spec.ts` ("on a 1× screen …").
   - **Elsewhere (Safari/Firefox ignore SVG backdrop filters):** per slot a `.lens-water` canvas (the water, magnified) and a
     `.lens` div with a live copy of the page (`mirror.ts`: `createMirrors`, one MutationObserver feeding all copies; cloned
     under the loader, ids stripped; layout-changing attributes copied at once, motion only near that lens; sticky elements
